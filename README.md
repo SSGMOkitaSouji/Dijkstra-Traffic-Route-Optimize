@@ -5,6 +5,10 @@ or `libbgi.a`.
 The Dijkstra algorithm, priority queue, graph model, recorded states, Step/Auto/Reset, and
 `data/graph.txt` persistence are retained.
 
+The interface separates the traffic map from an algorithm inspector: the map displays
+places, weighted roads, and the final optimal route; the inspector shows distances,
+predecessors, visit/queue status, the min-heap, and the step log.
+
 ## Requirements
 
 - Windows 10/11
@@ -15,7 +19,7 @@ The Dijkstra algorithm, priority queue, graph model, recorded states, Step/Auto/
 Run `build.bat` from the project root. Alternatively, with MSYS2 UCRT64 GCC on PATH:
 
 ```bash
-g++ -std=c++17 -O2 -mwindows src/main.cpp -o DijkstraVisualizer.exe -lgdi32 -lcomdlg32 -luuid -loleaut32 -lole32 -luser32 -lkernel32
+g++ -std=c++17 -O2 -static -mwindows src/main.cpp -o DijkstraVisualizer.exe -lgdi32 -lcomdlg32 -luuid -loleaut32 -lole32 -luser32 -lkernel32
 ```
 
 ## Run
@@ -25,14 +29,15 @@ DijkstraVisualizer.exe
 ```
 
 The application automatically loads `data/graph.txt` on startup. The included sample
-graph lets you immediately run Dijkstra between start vertex `0` and target vertex `6`.
+graph lets you immediately run Dijkstra from place `A` (ID 0) to place `G` (ID 6); the
+sample's optimal route has total cost `8`.
 
 ## Controls
 
-- Add vertex: click the toolbar button, then click the canvas.
-- Add edge: click Add edge, select two vertices, enter a non-negative weight, press Enter.
+- Add place: click the toolbar button, then click the map.
+- Add road: choose two places, enter a non-negative cost, and press Enter.
 - Set start / Set target: select the button and click a vertex.
-- Delete: click a vertex or click near an edge.
+- Delete: click a place or click near a road.
 - Select: click and drag a vertex.
 - Run, Step, Auto, Reset: execute and inspect Dijkstra.
 - Save / Load: save or load `data/graph.txt`.
