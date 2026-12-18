@@ -2,3 +2,5 @@
 build.log
 build.out.txt
 build.err.txt
+data/tiles/
+data/routes/
