@@ -14,3 +14,14 @@ Thực hiện tuần tự 1. kiểm kê, 2. thiết kế, 3. lõi định tuyế
 ### 1. Kiểm kê ✓
 
 Xác định src/ là bản chính. Giữ nguyên các tệp gốc trong giai đoạn này.
+
+## Quyết định thiết kế trước khi sửa mã
+
+1. Giữ Edge::w là độ dài gốc. Bổ sung cờ closed độc lập để mở lại đúng mức trước đó. TrafficProfile cấu hình 40, 25, 12, 5 km/h. Suy ra tốc độ, thời gian bình thường, thời gian hiện tại và trọng số từ một hàm, không lưu bộ nhớ đệm có thể lỗi thời. Trọng số là km hoặc 60 × km / vận tốc. Kiểm tra số hữu hạn, không âm, vận tốc dương. Không đưa đường đóng vào danh sách kề.
+2. Giữ ý nghĩa tương đối của GEO và mẫu cũ bằng bảng chuyển low → normal, medium → moderate, high → heavy. Thông báo thay đổi tốc độ khi đọc GEO. Tệp mới ghi rõ phiên bản và cờ đóng cho cả bản đồ và đồ thị x/y. TXT/CSV không có mức sẽ bắt đầu bình thường, mặc định tối ưu giá trị gốc, giả định đơn vị km khi mô phỏng. Chặn cạnh trùng vì tra cứu theo cặp đỉnh.
+3. Một lần chạy giữ cố định chế độ và dữ liệu. Xóa lịch sử, dừng Auto trước khi kiểm tra và chạy lại. Dùng cùng Dijkstra để tính mốc tất cả đường mở, bình thường, cùng đỉnh, cùng chế độ. Chỉ giữ kết quả cuối của mốc. Không so sánh với kết quả cũ sau khi sửa mạng.
+4. Menu chuột phải, chọn theo danh sách nếu các đoạn trùng, khôi phục tất cả, màu tím bao ngoài đường tối ưu. Ưu tiên đoạn thẳng theo đồ thị, cho phép bật hình học OSRM. Chỉ hiển thị so sánh khi đã kết thúc. Nêu rõ độ chênh hai kịch bản và chi phí đi lại tuyến gốc trong cùng điều kiện hiện tại.
+
+### 2. Thiết kế ✓
+
+Quy định đơn vị, chuyển đổi dữ liệu, vòng đời trạng thái và mốc bình thường.
