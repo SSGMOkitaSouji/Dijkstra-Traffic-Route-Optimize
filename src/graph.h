@@ -22,8 +22,9 @@ using Vertex = Node;
 struct Edge {
     int u;
     int v;
-    double w;
-    int traffic = 1;   // 0 = low, 1 = medium, 2 = high (illustrative)
+    double w;           // physical distance in km, never a time penalty
+    int traffic = 0;    // normal, moderate, heavy, severe
+    bool closed = false;
 };
 
 struct Graph {

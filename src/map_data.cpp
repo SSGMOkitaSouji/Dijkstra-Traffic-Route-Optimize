@@ -1,3 +1,4 @@
+#include "traffic.h"
 #include "map_data.h"
 
 bool getMapPreset(int id, MapPreset& preset) {
@@ -14,7 +15,7 @@ bool getMapPreset(int id, MapPreset& preset) {
         preset.centerLat=10.7782;
         preset.centerLon=106.7040;
         preset.zoom=15;
-        return true;
+        break;
     case 1:
         preset.graph.nodes={{0,90,220,10.8188,106.6520},
             {1,260,330,10.8025,106.6596},{2,500,230,10.7998,106.6780},
@@ -27,7 +28,7 @@ bool getMapPreset(int id, MapPreset& preset) {
         preset.centerLat=10.7985;
         preset.centerLon=106.6780;
         preset.zoom=13;
-        return true;
+        break;
     case 2:
         preset.graph.nodes={{0,880,200,10.8705,106.8030},
             {1,660,240,10.8490,106.7720},{2,870,600,10.7790,106.7930},
@@ -40,7 +41,7 @@ bool getMapPreset(int id, MapPreset& preset) {
         preset.centerLat=10.8130;
         preset.centerLon=106.7540;
         preset.zoom=12;
-        return true;
+        break;
     case 3:
         preset.graph.nodes={{0,90,300,10.7402,106.6180},
             {1,300,230,10.7510,106.6500},{2,180,640,10.7205,106.6230},
@@ -53,8 +54,10 @@ bool getMapPreset(int id, MapPreset& preset) {
         preset.centerLat=10.7410;
         preset.centerLon=106.6740;
         preset.zoom=13;
-        return true;
+        break;
     default:
         return false;
     }
+    for(auto& e:preset.graph.edges)e.traffic=legacyTraffic(e.traffic);
+    return true;
 }

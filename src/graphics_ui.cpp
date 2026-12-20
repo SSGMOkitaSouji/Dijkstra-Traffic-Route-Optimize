@@ -8,6 +8,7 @@ using std::min;
 using std::max;
 #include <gdiplus.h>
 #include <direct.h>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -26,6 +27,8 @@ using std::max;
 #include <string>
 #include <vector>
 
+#include "traffic_view.h"
+#include "graph_io.h"
 #include "dijkstra.h"
 #include "map_data.h"
 
@@ -69,14 +72,19 @@ public:
         hwnd=window;
         InitializeCriticalSection(&lock);
         wake=CreateEventA(nullptr,FALSE,FALSE,nullptr);
-        thread=CreateThread(nullptr,0,&Downloader::entry,this,0,nullptr);
+        if(wake)thread=CreateThread(nullptr,0,&Downloader::entry,this,0,nullptr);
     }
     void stop() {
-        if(!thread)return;
-        quit=true;
-        SetEvent(wake);
-        WaitForSingleObject(thread,9000);
-        CloseHandle(thread); thread=nullptr;
+        if(thread) {
+            quit=true;
+            SetEvent(wake);
+            // The worker owns references into this object until it exits.
+            WaitForSingleObject(thread,INFINITE);
+            CloseHandle(thread);
+            thread=nullptr;
+        }
+        if(wake)CloseHandle(wake);
+        DeleteCriticalSection(&lock);
     }
     void request(const Job& job) {
         EnterCriticalSection(&lock);
@@ -110,7 +118,7 @@ private:
     HANDLE thread=nullptr,wake=nullptr;
     HINTERNET internet=nullptr;
     CRITICAL_SECTION lock;
-    volatile bool quit=false;
+    std::atomic<bool> quit{false};
     std::deque<Job> jobs;
     std::set<std::string> pending;
     std::deque<std::pair<Job,std::vector<unsigned char>>> done;
@@ -187,6 +195,7 @@ private:
 };
 
 class App {
+    friend struct DashboardTest;
     static const int DESIGN_W=1672, DESIGN_H=941;
 
     struct Tile {
@@ -208,10 +217,13 @@ class App {
     std::vector<Edge>& es=graph.edges;
     std::vector<std::string> names;
     std::vector<State> states;
+    RouteComparison comparison;
 
+    int selectedRoad=-1;
     int source=-1,target=-1,step=0,first=-1;
     Mode mode=Select;
     int mapId=0;               // preset index, -1 = custom graph
+    bool useGeometry=false;
     bool realMap=true;         // false for imported x/y graphs
     double centerLat=10.777,centerLon=106.702,zoom=15;
 
@@ -239,6 +251,11 @@ class App {
     // ------------------------------------------------------------------ helpers
     static std::string number(double value,int decimals=1) {
         if(std::isinf(value))return "INF";
+        if(value!=0 && (std::abs(value)<std::pow(10.0,-decimals) || std::abs(value)>=1e6)) {
+            std::ostringstream compact;
+            compact<<std::setprecision(4)<<value;
+            return compact.str();
+        }
         std::ostringstream out;
         out<<std::fixed<<std::setprecision(decimals)<<value;
         std::string s=out.str();
@@ -256,10 +273,8 @@ class App {
         return id>=0&&id<(int)names.size()?names[id]:"Place "+nodeName(id);
     }
     bool valid(int id) const { return id>=0&&id<(int)vs.size(); }
-    std::string unit() const { return !realMap?"":(useTime?" min":" km"); }
-    static double speed(int traffic) { return traffic==0?24.0:(traffic==1?16.0:9.0); }
-    static unsigned trafficColor(int traffic) { return traffic==0?GREEN:(traffic==1?ORANGE:RED); }
-
+    std::string unit() const { return useTime?" min":" km"; }
+    RoutingMode routingMode() const { return useTime?RoutingMode::Time:RoutingMode::Distance; }
     static double haversine(double lat1,double lon1,double lat2,double lon2) {
         double a=std::pow(std::sin((lat2-lat1)*PI/360),2)+
                  std::cos(lat1*PI/180)*std::cos(lat2*PI/180)*std::pow(std::sin((lon2-lon1)*PI/360),2);
@@ -318,43 +333,79 @@ class App {
     }
 
     // -------------------------------------------------------------- algorithm
-    double edgeCost(const Edge& e) const {
-        return useTime&&realMap?e.w/speed(e.traffic)*60.0:e.w;
+    std::string costLabel(const Edge& e) const {
+        return e.closed?"Closed":number(describeRoad(e,routingMode()).cost.weight,2)+unit();
     }
-    void resetAlgo() { states.clear(); step=0; autoPlay=false; stepScroll=-1; }
+    std::string roadName(const Edge& e) const { return nodeName(e.u)+"-"+nodeName(e.v); }
+    void resetAlgo() { states.clear(); comparison={}; step=0; autoPlay=false; stepScroll=-1; }
 
     void runDijkstra(bool showFinal=true) {
-        if(!valid(source)||!valid(target)) { status="Set both start and target first."; return; }
-        std::vector<Edge> weighted=es;
-        for(auto& e:weighted)e.w=edgeCost(e);
         resetAlgo();
-        states=calculateDijkstra((int)vs.size(),weighted,source,target,stopEarly);
-        step=showFinal?(int)states.size()-1:0;
-        status.clear();
+        if(!valid(source)||!valid(target)) { status="Set both start and target first."; return; }
+        try {
+            states=calculateDijkstra((int)vs.size(),es,source,target,stopEarly,routingMode());
+            comparison=compareRoutes(graph,source,target,routingMode(),states.back());
+            step=showFinal?(int)states.size()-1:0;
+            status.clear();
+        } catch(const std::exception& error) {
+            resetAlgo();
+            status=error.what();
+        }
     }
     bool finished() const { return !states.empty()&&step==(int)states.size()-1; }
     std::vector<int> path() const {
-        std::vector<int> p;
-        if(states.empty()||!valid(target)||std::isinf(states.back().d[target]))return p;
-        for(int x=target;x!=-1;x=states.back().parent[x])p.push_back(x);
-        std::reverse(p.begin(),p.end());
-        if(p.empty()||p.front()!=source)p.clear();
-        return p;
+        return comparison.after.nodes;
     }
     int edgeIndex(int u,int v) const {
         for(int i=0;i<(int)es.size();++i)
             if((es[i].u==u&&es[i].v==v)||(es[i].u==v&&es[i].v==u))return i;
         return -1;
     }
-    // Distance (km or raw cost) and travel time of the found route.
-    void routeTotals(const std::vector<int>& p,double& km,double& minutes) const {
-        km=0; minutes=0;
-        for(size_t i=1;i<p.size();++i) {
-            int k=edgeIndex(p[i-1],p[i]);
-            if(k<0)continue;
-            km+=es[k].w;
-            minutes+=es[k].w/speed(es[k].traffic)*60.0;
+    static std::string pathText(const RouteSummary& route) {
+        if(route.nodes.empty())return "No route";
+        std::string out;
+        for(int node:route.nodes) {
+            if(!out.empty())out+=" > ";
+            out+=nodeName(node);
         }
+        return out;
+    }
+    static std::string totals(const RouteSummary& route) {
+        if(route.nodes.empty())return "Unavailable";
+        return number(route.km,2)+" km  /  "+number(route.minutes,2)+" min";
+    }
+    std::string affectedText(const std::vector<int>& indices) const {
+        std::string out;
+        for(int index:indices) {
+            if(!out.empty())out+=", ";
+            out+=roadName(es[index]);
+        }
+        return out.empty()?"None":out;
+    }
+    std::string difference() const {
+        if(comparison.before.nodes.empty() || comparison.after.nodes.empty())return "Time change unavailable";
+        double delta=comparison.after.minutes-comparison.before.minutes;
+        if(std::abs(delta)<1e-9)delta=0;
+        return std::string("Time change ")+(delta>0?"+":"")+number(delta,2)+" min";
+    }
+    std::string originalNow() const {
+        if(comparison.before.nodes.empty())return "No baseline route";
+        double value=comparison.originalMinutesNow;
+        return std::isinf(value)?"Original route blocked":"Original route now "+number(value,2)+" min";
+    }
+    void showComparison() {
+        if(!finished())return;
+        std::ostringstream details;
+        details<<placeName(source)<<"  >  "<<placeName(target)<<"\n\n"
+               <<"Before (normal)   "<<totals(comparison.before)<<"\n"<<pathText(comparison.before)
+               <<"\n\nCurrent   "<<totals(comparison.after)<<"\n"<<pathText(comparison.after)
+               <<"\n\n"<<difference()<<"\n"<<originalNow()
+               <<"\nDelays on current route   "<<affectedText(comparison.after.affectedEdges)
+               <<"\nAffected roads   "<<affectedText(comparison.affectedEdges);
+        // Bound dialog height for large imports. The road picker lists every edge.
+        std::string message=details.str();
+        if(message.size()>2200)message=message.substr(0,2200)+"... (see Choose road)";
+        MessageBoxW(hwnd,toWide(message).c_str(),L"Simulated route comparison",MB_OK|MB_ICONINFORMATION);
     }
     // Indexes of the states where a place is settled (state 0 = initialise).
     std::vector<int> visitStates() const {
@@ -399,7 +450,7 @@ class App {
     std::vector<gp::PointF> edgeShape(const Edge& e) {
         std::vector<gp::PointF> shape;
         shape.push_back(project(vs[e.u].lat,vs[e.u].lon));
-        if(realMap) {
+        if(realMap&&useGeometry) {
             std::string key=roadKey(e);
             auto found=roads.find(key);
             if(found==roads.end()) {
@@ -416,7 +467,7 @@ class App {
         Downloader::Job job; std::vector<unsigned char> bytes;
         while(net.take(job,bytes)) {
             if(bytes.empty()) {
-                if(!job.road)status="Map tiles unavailable - check the Internet connection.";
+                if(!job.road && status.empty() && realMap)status="Map offline. Routing on illustrative graph.";
                 continue;
             }
             if(job.road) {
@@ -434,7 +485,9 @@ class App {
             }
             HGLOBAL memory=GlobalAlloc(GMEM_MOVEABLE,bytes.size());
             if(!memory)continue;
-            std::memcpy(GlobalLock(memory),bytes.data(),bytes.size());
+            void* buffer=GlobalLock(memory);
+            if(!buffer) { GlobalFree(memory); continue; }
+            std::memcpy(buffer,bytes.data(),bytes.size());
             GlobalUnlock(memory);
             std::unique_ptr<Tile> tile(new Tile);
             if(FAILED(CreateStreamOnHGlobal(memory,TRUE,&tile->stream))) { GlobalFree(memory); continue; }
@@ -518,11 +571,11 @@ class App {
     }
 
     // ----------------------------------------------------------------- menus
-    int popup(const std::vector<std::string>& items,float x,float y,int checked=-1) {
+    int popup(const std::vector<std::string>& items,float x,float y,int checked=-1,int infoFrom=-1) {
         HMENU menu=CreatePopupMenu();
         for(int i=0;i<(int)items.size();++i) {
             if(items[i]=="-")AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-            else AppendMenuW(menu,MF_STRING|(i==checked?MF_CHECKED:0),(UINT_PTR)i+1,toWide(items[i]).c_str());
+            else AppendMenuW(menu,MF_STRING|(i==checked?MF_CHECKED:0)|(infoFrom>=0&&i>=infoFrom?MF_GRAYED:0),(UINT_PTR)i+1,toWide(items[i]).c_str());
         }
         POINT p={(LONG)(x*scale),(LONG)(y*scale)};
         ClientToScreen(hwnd,&p);
@@ -545,7 +598,8 @@ class App {
                      check(showLegend,"Show legend"),check(showTraffic,"Color roads by traffic"),
                      check(showCosts,"Show road costs"),"-",
                      check(delay==1500,"Auto speed: slow"),check(delay==800,"Auto speed: normal"),
-                     check(delay==350,"Auto speed: fast"),"-","Reload current preset"},
+                     check(delay==350,"Auto speed: fast"),"-","Reload current preset",
+                     check(useGeometry,"OSRM shapes (illustration only)")},
                     (float)W-300,66);
         if(k==0)importGraph();
         else if(k==1)save();
@@ -554,6 +608,48 @@ class App {
         else if(k==5)showCosts=!showCosts;
         else if(k>=7&&k<=9) { delay=k==7?1500:(k==8?800:350); SetTimer(hwnd,1,delay,nullptr); }
         else if(k==11)loadMap(mapId<0?0:mapId);
+        else if(k==12)useGeometry=!useGeometry;
+    }
+
+    void editRoad(int index,float x,float y) {
+        if(index<0 || index>=(int)es.size())return;
+        selectedRoad=index;
+        Edge& edge=es[index];
+        auto cost=roadCost(edge,routingMode());
+        std::vector<std::string> items;
+        for(int i=0;i<4;++i)
+            items.push_back(std::string(levelNames[i])+"  ("+number(simulationSpeeds[i])+" km/h)");
+        items.push_back(edge.closed?"Reopen at "+std::string(levelNames[edge.traffic]):"Close road");
+        items.push_back("-");
+        items.push_back("Delete road");
+        items.push_back("-");
+        items.push_back(roadName(edge)+"   "+number(edge.w,2)+" km   |   Weight "+costLabel(edge));
+        items.push_back("Normal "+number(cost.normalMinutes,2)+" min   |   Now "+
+                        (edge.closed?"Closed":number(cost.minutes,2)+" min"));
+        int k=popup(items,x,y,edge.closed?-1:edge.traffic,8);
+        applyRoadAction(index,k);
+    }
+    void applyRoadAction(int index,int k) {
+        Edge& edge=es.at(index);
+        if(k>=0 && k<=4) {
+            if(k==4)edge.closed=!edge.closed;
+            else { edge.traffic=k; edge.closed=false; }
+            showTraffic=true;
+            runDijkstra();
+        } else if(k==6) {
+            es.erase(es.begin()+index);
+            selectedRoad=-1;
+            makeCustom(); resetAlgo(); status="Road deleted.";
+        }
+    }
+
+    void chooseRoad(float x,float y) {
+        if(es.empty()) { status="Add roads first."; return; }
+        std::vector<std::string> items;
+        for(const auto& edge:es)
+            items.push_back(roadName(edge)+"   "+describeRoad(edge,routingMode()).label+"   "+costLabel(edge));
+        int index=popup(items,x,y,selectedRoad);
+        if(index>=0)editRoad(index,x,y);
     }
 
     // ------------------------------------------------------------ playback
@@ -571,6 +667,7 @@ class App {
     // ------------------------------------------------------------ editing
     void makeCustom() { mapId=-1; }
     void clearAll() {
+        selectedRoad=-1;
         vs.clear(); es.clear(); names.clear(); source=target=first=-1;
         makeCustom(); resetAlgo(); mode=AddV; realMap=true;
         status="Cleared. Click the map to add places.";
@@ -587,6 +684,7 @@ class App {
         status="Added place "+nodeName(id)+".";
     }
     void removePlace(int i) {
+        selectedRoad=-1;
         es.erase(std::remove_if(es.begin(),es.end(),[&](const Edge& e){return e.u==i||e.v==i;}),es.end());
         for(auto& e:es) { if(e.u>i)--e.u; if(e.v>i)--e.v; }
         vs.erase(vs.begin()+i);
@@ -598,6 +696,7 @@ class App {
     }
     void placeClicked(int i) {
         if(mode==AddE) {
+            if(es.size()>=2000) { status="Maximum 2000 roads."; return; }
             if(first<0) { first=i; status="Now choose the second place."; return; }
             if(first==i||edgeIndex(first,i)>=0) { status="Invalid or duplicate road."; first=-1; return; }
             pendingU=first; pendingV=i; first=-1; askingWeight=true;
@@ -612,63 +711,12 @@ class App {
         try {
             size_t used=0; double w=std::stod(weightText,&used);
             if(used!=weightText.size()||w<0||!std::isfinite(w))throw std::invalid_argument("w");
-            es.push_back({pendingU,pendingV,w,1});
+            es.push_back({pendingU,pendingV,w});
             askingWeight=false; makeCustom(); resetAlgo(); status="Road added.";
         } catch(const std::exception&) { status="Enter a valid non-negative number."; }
     }
 
     // ------------------------------------------------------------ files
-    static std::string trim(const std::string& value) {
-        size_t first=value.find_first_not_of(" \t\r\n");
-        if(first==std::string::npos)return "";
-        size_t last=value.find_last_not_of(" \t\r\n");
-        return value.substr(first,last-first+1);
-    }
-
-    static bool parseCsvRow(const std::string& line,std::vector<std::string>& fields) {
-        fields.clear();
-        std::string field;
-        bool quoted=false,quoteClosed=false;
-        for(size_t i=0;i<line.size();++i) {
-            char ch=line[i];
-            if(quoted) {
-                if(ch=='"') {
-                    if(i+1<line.size()&&line[i+1]=='"') { field+='"'; ++i; }
-                    else { quoted=false; quoteClosed=true; }
-                } else field+=ch;
-            } else if(ch==',') {
-                fields.push_back(trim(field)); field.clear(); quoteClosed=false;
-            } else if(ch=='"'&&!quoteClosed&&trim(field).empty()) {
-                field.clear(); quoted=true;
-            } else if(quoteClosed&&!std::isspace((unsigned char)ch)) {
-                return false;
-            } else field+=ch;
-        }
-        if(quoted)return false;
-        fields.push_back(trim(field));
-        return true;
-    }
-
-    static bool parseInteger(const std::string& value,int& result) {
-        std::istringstream input(value);
-        input>>result;
-        if(!input)return false;
-        input>>std::ws;
-        return input.eof();
-    }
-
-    static bool isCsvHeader(const std::vector<std::string>& fields) {
-        if(fields.size()!=3)return false;
-        auto lower=[](std::string value) {
-            for(char& ch:value)ch=(char)std::tolower((unsigned char)ch);
-            return value;
-        };
-        std::string from=lower(fields[0]),to=lower(fields[1]),weight=lower(fields[2]);
-        bool validFrom=from=="from"||from=="source"||from=="u";
-        bool validTo=to=="to"||to=="target"||to=="v";
-        return validFrom&&validTo&&(weight=="weight"||weight=="cost");
-    }
-
     static std::string fileDialogPath(HWND owner) {
         char filePath[MAX_PATH]={};
         OPENFILENAMEA dialog={};
@@ -687,6 +735,7 @@ class App {
 
     // TXT keeps the original format; an optional "GEO" block restores map positions.
     void save() {
+        if(vs.empty()) { status="Add a place before saving."; return; }
         std::ofstream f("data/graph.txt");
         if(!f) { status="Cannot write data/graph.txt."; return; }
         double minX=1e18,minY=1e18,maxX=-1e18,maxY=-1e18;
@@ -696,19 +745,15 @@ class App {
             minY=std::min(minY,y); maxY=std::max(maxY,y);
         }
         double k=std::min(960.0/std::max(maxX-minX,1.0),640.0/std::max(maxY-minY,1.0));
-        f<<vs.size()<<'\n';
-        for(const auto& v:vs)
-            f<<(int)(40+(worldX(v.lon,15)-minX)*k)<<' '<<(int)(110+(worldY(v.lat,15)-minY)*k)<<'\n';
-        f<<es.size()<<'\n';
-        for(const auto& e:es)f<<e.u<<' '<<e.v<<' '<<e.w<<'\n';
-        f<<source<<' '<<target<<'\n';
-        if(realMap) {
-            f<<"GEO\n"<<std::setprecision(10);
-            for(int i=0;i<(int)vs.size();++i)
-                f<<vs[i].lat<<' '<<vs[i].lon<<' '<<placeName(i)<<'\n';
-            for(const auto& e:es)f<<e.traffic<<'\n';
+        for(auto& v:vs) {
+            v.x=(int)(40+(worldX(v.lon,15)-minX)*k);
+            v.y=(int)(110+(worldY(v.lat,15)-minY)*k);
         }
-        status="Saved to data/graph.txt.";
+        try {
+            writeGraph(f,graph,source,target,realMap,names);
+            f.close();
+            status=f?"Saved to data/graph.txt.":"Graph write failed.";
+        } catch(const std::exception& error) { status=error.what(); }
     }
 
     // Imported graphs have screen coordinates only: place them on a blank canvas.
@@ -734,84 +779,28 @@ class App {
             extension=filePath.substr(dot);
             for(char& ch:extension)ch=(char)std::tolower((unsigned char)ch);
         }
-        if(extension==".csv") {
-            std::vector<Edge> ne;
-            std::vector<std::string> fields;
-            std::string line;
-            int maxId=-1,lineNumber=0;
-            bool sawData=false;
-            while(std::getline(f,line)) {
-                ++lineNumber;
-                std::string bad="Invalid CSV data on line "+std::to_string(lineNumber)+".";
-                if(lineNumber==1&&line.rfind("\xEF\xBB\xBF",0)==0)line.erase(0,3);
-                std::string row=trim(line);
-                if(row.empty()||row[0]=='#')continue;
-                if(!parseCsvRow(row,fields)) { status=bad; return; }
-                if(!sawData&&isCsvHeader(fields)) { sawData=true; continue; }
-                int u,v; double w; size_t used=0;
-                if(fields.size()!=3||!parseInteger(fields[0],u)||!parseInteger(fields[1],v)) {
-                    status=bad; return;
-                }
-                try { w=std::stod(fields[2],&used); }
-                catch(const std::exception&) { status=bad; return; }
-                if(used!=fields[2].size()||u<0||v<0||u>=200||v>=200||u==v||w<0||
-                   !std::isfinite(w)||ne.size()>=2000) { status=bad; return; }
-                for(const auto& e:ne)
-                    if((e.u==u&&e.v==v)||(e.u==v&&e.v==u)) { status="Duplicate road. "+bad; return; }
-                maxId=std::max(maxId,std::max(u,v));
-                ne.push_back({u,v,w,1});
-                sawData=true;
+        try {
+            GraphFile file=readGraph(f,extension==".csv");
+            selectedRoad=-1;
+            askingWeight=false;
+            tableScroll=0;
+            if(!file.geographic) {
+                showImported(std::move(file.graph.nodes),std::move(file.graph.edges),
+                             file.source,file.target,"Imported weights treated as km for simulation.");
+                return;
             }
-            if(ne.empty()) { status="CSV file contains no roads."; return; }
-            std::vector<Vertex> nv;
-            int n=maxId+1;
-            for(int i=0;i<n;++i) {
-                double angle=-PI/2+2*PI*i/n;
-                nv.push_back({i,(int)std::lround(525+300*std::cos(angle)),
-                                (int)std::lround(450+300*std::sin(angle))});
-            }
-            showImported(nv,ne,0,n-1,"Imported CSV edge list.");
-            return;
-        }
-        int n,m,s,t;
-        if(!(f>>n)||n<0||n>200) { status="Invalid graph file."; return; }
-        std::vector<Vertex> nv;
-        for(int i=0;i<n;++i) {
-            int x,y;
-            if(!(f>>x>>y)) { status="Invalid vertex data."; return; }
-            nv.push_back({i,x,y});
-        }
-        if(!(f>>m)||m<0||m>2000) { status="Invalid edge count."; return; }
-        std::vector<Edge> ne;
-        for(int i=0;i<m;++i) {
-            int u,v; double w;
-            if(!(f>>u>>v>>w)||u<0||v<0||u>=n||v>=n||u==v||w<0||!std::isfinite(w)) {
-                status="Invalid edge data."; return;
-            }
-            ne.push_back({u,v,w,1});
-        }
-        if(!(f>>s>>t)||s<-1||s>=n||t<-1||t>=n) { status="Invalid source/target."; return; }
-        std::string tag;
-        if(f>>tag&&tag=="GEO") {
-            std::vector<std::string> saved;
-            for(auto& v:nv) {
-                std::string name;
-                if(!(f>>v.lat>>v.lon)) { status="Invalid map data."; return; }
-                std::getline(f,name);
-                saved.push_back(trim(name));
-            }
-            for(auto& e:ne)if(!(f>>e.traffic)||e.traffic<0||e.traffic>2)e.traffic=1;
-            vs=nv; es=ne; names=saved; source=s; target=t; first=-1; mapId=-1; realMap=true;
-            mode=Select; fitView(); resetAlgo(); runDijkstra();
-            status="Loaded saved map graph.";
-            return;
-        }
-        showImported(nv,ne,s,t,"Imported text graph.");
+            graph=std::move(file.graph);
+            names=std::move(file.names);
+            source=file.source; target=file.target; first=-1; mapId=-1; realMap=true;
+            mode=Select; fitView(); runDijkstra();
+            if(file.legacy)status="Legacy low/medium/high mapped to normal/moderate/heavy at 40/25/12 km/h.";
+        } catch(const std::exception& error) { status=error.what(); }
     }
 
     void loadMap(int k) {
         MapPreset preset;
         if(!getMapPreset(k,preset))return;
+        selectedRoad=-1;
         graph=std::move(preset.graph);
         names=std::move(preset.names);
         centerLat=preset.centerLat; centerLon=preset.centerLon; zoom=preset.zoom;

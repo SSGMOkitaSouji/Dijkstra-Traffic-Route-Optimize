@@ -47,15 +47,15 @@
         pin(49,123,CYAN);
         text("ROUTE PLANNER",71,118,13,rgb(CYAN),true);
         text("Traffic Route Lab",37,146,23,ink(),true);
-        text(realMap?"Real map  \xE2\x80\xA2  Dijkstra":"Graph editor  \xE2\x80\xA2  Dijkstra",37,178,14,rgb(CYAN),true);
-        text("Find the optimal route with Dijkstra algorithm",37,205,13,dim(),false,Left,290);
-        text("based on sample traffic data.",37,224,13,dim());
+        text(realMap?"Illustrative network on OSM":"Imported graph  /  weights in km",37,178,14,rgb(CYAN),true);
+        text("Simulated traffic. Right-click a road to edit.",37,205,13,dim(),false,Left,285);
+        text("Use Travel time to route around delays.",37,224,13,dim(),false,Left,285);
 
         for(int k=0;k<2;++k) {
             float y=k==0?256.0f:320.0f;
             int id=k==0?source:target;
             unsigned color=k==0?GREEN:RED;
-            text(k==0?"START":"TARGET",29,y+8,11,rgb(color),true);
+            text(k==0?"FROM":"TO",24,y+8,11,rgb(color),true,Left,48);
             box(76,y,206,53,rgb(th().card),rgb(mode==(k==0?SetS:SetT)?color:th().border),6);
             circle(96,y+25,13,rgb(color));
             text(valid(id)?nodeName(id):"?",96,y+16,13,rgb(0xFFFFFF),true,Center);
@@ -70,19 +70,18 @@
         hot(290,298,32,38,[this]{ std::swap(source,target); runDijkstra(); });
 
         auto dropdown=[&](const char* label,const std::string& value,float y) {
-            text(label,29,y+8,11,ink(),true);
+            text(label,24,y+8,11,ink(),true,Left,76);
             box(104,y,217,32,rgb(th().card),rgb(th().border),5);
             text(value,113,y+7,13,ink(),false,Left,180);
             line(300,y+13,305,y+18,ink(),1.5f); line(305,y+18,310,y+13,ink(),1.5f);
         };
-        dropdown("ALGORITHM",stopEarly?"Dijkstra (stop at target)":"Dijkstra Shortest Path",392);
+        dropdown("METHOD",stopEarly?"Dijkstra (stop at target)":"Dijkstra Shortest Path",392);
         hot(104,392,217,32,[this]{
             int k=popup({"Dijkstra Shortest Path","Dijkstra (stop at target)"},104,425,stopEarly?1:0);
             if(k>=0) { stopEarly=k==1; runDijkstra(); }
         });
-        dropdown("WEIGHT",!realMap?"Road cost":(useTime?"Travel time (min)":"Distance (km)"),433);
+        dropdown("WEIGHT",useTime?"Travel time (min)":"Distance (km)",433);
         hot(104,433,217,32,[this]{
-            if(!realMap) { status="Imported graphs use their own road cost."; return; }
             int k=popup({"Distance (km)","Travel time (min)"},104,466,useTime?1:0);
             if(k>=0) { useTime=k==1; runDijkstra(); }
         });
@@ -99,7 +98,7 @@
     void drawSteps() {
         float bottom=(float)H-27;
         panel(14,535,322,bottom-535);
-        text("ALGORITHM STEPS",29,547,13,rgb(CYAN),true);
+        text("STEPS",29,547,13,rgb(CYAN),true,Left,147);
         const char* labels[3]={"Step",autoPlay?"Pause":"Auto","Reset"};
         for(int i=0;i<3;++i) {
             float x=184+i*49.0f;
@@ -134,7 +133,7 @@
             std::string title=i==0?"Start at ":(isTarget?"Reach ":"Visit ");
             text(title+placeName(node)+" ("+nodeName(node)+")",74,y+1,13,
                  isTarget?rgb(RED,alpha):ink(alpha),true,Left,245);
-            text((isTarget?"Total: ":"Distance: ")+number(s.d[node],2)+unit(),74,y+20,11,rgb(th().muted,alpha));
+            text((isTarget?"Total: ":"Cost: ")+number(s.d[node],2)+unit(),74,y+20,11,rgb(th().muted,alpha));
             hot(29,y,292,38,[this,index]{ step=index; autoPlay=false; });
         }
 
@@ -143,11 +142,9 @@
         line(55,resultTop+37,59,resultTop+42,rgb(0xFFFFFF),2.5f);
         line(59,resultTop+42,68,resultTop+32,rgb(0xFFFFFF),2.5f);
         if(done) {
-            double km,minutes; routeTotals(path(),km,minutes);
             text("Optimal route found!",89,resultTop+17,14,rgb(GREEN),true);
-            text(!realMap?"Total cost: "+number(km,2):
-                 "Total distance: "+number(km,2)+" km \xE2\x80\xA2 Est. time: "+std::to_string((int)std::ceil(minutes-1e-6))+" min",
-                 89,resultTop+43,11,ink(),false,Left,228);
+            text(totals(comparison.after),
+                 89,resultTop+43,12,ink(),false,Left,225);
         } else {
             bool unreachable=finished();
             text(unreachable?"Target is unreachable":"Ready to route",89,resultTop+17,14,rgb(GREEN),true);
@@ -176,7 +173,7 @@
                 gp::Pen pen(rgb(RED),1.8f); g->DrawRectangle(&pen,ix-6,iy-5,12.0f,14.0f);
                 line(ix-9,iy-5,ix+9,iy-5,rgb(RED),2); line(ix-3,iy-9,ix+3,iy-9,rgb(RED),2);
             }
-            text(labels[i],x[i]+43,120,14,ink(),true,Left,w[i]-(i<2?67:47));
+            text(labels[i],x[i]+38,120,14,ink(),true,Left,w[i]-(i<2?65:42));
             hot(x[i],105,w[i],47,[this,i,modes]{
                 first=-1; askingWeight=false;
                 if(i==4) { clearAll(); return; }
@@ -240,12 +237,13 @@
         for(size_t i=1;i<route.size();++i)onRoute.insert(edgeIndex(route[i-1],route[i]));
         std::vector<std::vector<gp::PointF>> shapes;
         for(const auto& e:es)shapes.push_back(edgeShape(e));
-        for(int i=0;i<(int)es.size();++i)
-            if(!onRoute.count(i))
-                polyline(shapes[i],rgb(showTraffic&&realMap?trafficColor(es[i].traffic):BLUE,205),2.5f);
-        for(int i:onRoute) if(i>=0) {
-            polyline(shapes[i],rgb(0x4DF08F,60),12);
-            polyline(shapes[i],rgb(0x45E07F),4.5f);
+        for(int pass=0;pass<2;++pass)for(int i=0;i<(int)es.size();++i) {
+            bool chosen=onRoute.count(i)!=0;
+            if(chosen!=(pass==1))continue;
+            auto view=describeRoad(es[i],routingMode());
+            if(chosen)polyline(shapes[i],rgb(routeColor),12);
+            else if(es[i].closed || i==selectedRoad)polyline(shapes[i],rgb(0xDAE4FA),7);
+            polyline(shapes[i],rgb(showTraffic||es[i].closed?view.color:BLUE),chosen?5:4);
         }
         // edge currently being relaxed
         if(!states.empty()&&!finished()&&states[step].message.rfind("Relax",0)==0) {
@@ -256,11 +254,13 @@
                     if(k>=0)polyline(shapes[k],rgb(CYAN),5);
                 }
         }
-        if(showCosts||!realMap)for(const auto& e:es) {
-            gp::PointF a=project(vs[e.u].lat,vs[e.u].lon),b=project(vs[e.v].lat,vs[e.v].lon);
-            float x=(a.X+b.X)/2,y=(a.Y+b.Y)/2;
-            box(x-20,y-10,40,19,rgb(th().card,225),rgb(th().border),5);
-            text(number(edgeCost(e),1),x,y-8,11,ink(),true,Center);
+        for(int i=0;i<(int)es.size();++i) {
+            if(!showCosts && realMap && i!=selectedRoad)continue;
+            const auto& shape=shapes[i];
+            size_t j=shape.size()/2;
+            float x=(shape[j-1].X+shape[j].X)/2,y=(shape[j-1].Y+shape[j].Y)/2;
+            box(x-36,y-10,72,19,rgb(th().card,245),rgb(i==selectedRoad?CYAN:th().border),5);
+            text(costLabel(es[i]),x,y-8,11,ink(),true,Center,68);
         }
 
         const State* current=states.empty()?nullptr:&states[step];
@@ -286,7 +286,7 @@
         }
 
         if(realMap) {
-            text("\xC2\xA9 OpenStreetMap contributors \xC2\xB7 HOT \xC2\xB7 Roads: OSRM",
+            text("\xC2\xA9 OpenStreetMap contributors \xC2\xB7 HOT" + std::string(useGeometry?"  /  OSRM shapes only":"  /  Illustrative links"),
                  m.GetRight()-12,m.GetBottom()-16,10,ink(170),false,Right);
         }
         g->Restore(saved);
@@ -308,54 +308,46 @@
         hot(x,y+82,40,41,[this]{ fitView(); });
 
         if(showLegend) {
-            float lx=m.GetRight()-153,ly=m.Y+13;
-            box(lx,ly,140,realMap?(showTraffic?156.0f:86.0f):86.0f,rgb(th().card,238),rgb(th().border),8);
-            text("Legend",lx+15,ly+10,13,ink(),true);
-            const char* names5[5]={"Optimal Route","Other Roads","Traffic (High)","Traffic (Medium)","Traffic (Low)"};
-            const unsigned colors[5]={0x45E07F,BLUE,RED,ORANGE,GREEN};
-            for(int i=0;i<(realMap&&showTraffic?5:2);++i) {
-                float yy=ly+39+i*23.0f;
-                line(lx+15,yy,lx+33,yy,rgb(colors[i]),i==0?3.0f:2.0f);
-                text(names5[i],lx+43,yy-8,11,ink());
-            }
+            float lx=m.GetRight()-165,ly=m.Y+13;
+            box(lx,ly,152,showTraffic?181.0f:112.0f,rgb(th().card,246),rgb(th().border),8);
+            text("Simulation",lx+15,ly+10,13,ink(),true);
+            auto key=[&](int row,unsigned color,const std::string& label) {
+                float yy=ly+44+row*23.0f;
+                line(lx+15,yy,lx+33,yy,rgb(color),5);
+                text(label,lx+43,yy-8,12,ink(),false,Left,104);
+            };
+            key(0,routeColor,"Optimal route");
+            if(showTraffic)for(int i=0;i<4;++i)key(i+1,trafficColors[i],levelNames[i]);
+            else key(1,BLUE,"Open roads");
+            key(showTraffic?5:2,closedColor,"Closed");
         }
 
         // summary bar
         float sx=m.X+17,sy=m.GetBottom()-119,sw=m.Width-34;
         box(sx,sy,sw,101,rgb(th().card,242),rgb(th().border),9);
-        double km=0,minutes=0; routeTotals(route,km,minutes);
-        bool have=!route.empty();
-        const char* titles[4]={"TOTAL DISTANCE","EST. TIME","ROADS ON ROUTE","ALGORITHM"};
-        std::string values[4]={
-            !have?"--":number(km,2)+(realMap?" km":""),
-            !have||!realMap?"--":std::to_string((int)std::ceil(minutes-1e-6))+" min",
-            !have?"--":std::to_string(route.size()-1)+" / "+std::to_string(es.size()),
-            "Dijkstra"};
-        for(int i=0;i<4;++i) {
-            float cx=sx+i*sw/4+28,cy=sy+50;
-            if(i)line(sx+i*sw/4,sy+28,sx+i*sw/4,sy+74,rgb(th().border));
-            gp::Pen pen(rgb(i==1?ORANGE:(i==2?GREEN:(i==3?BLUE:PURPLE))),2.4f);
-            if(i==0) {
-                g->DrawBezier(&pen,cx+4,cy+16,cx+40,cy+12,cx-4,cy-6,cx+26,cy-12);
-                pin(cx+4,cy,PURPLE); pin(cx+32,cy-12,PURPLE);
-            } else if(i==1) {
-                g->DrawEllipse(&pen,cx,cy-19,38.0f,38.0f);
-                line(cx+19,cy-10,cx+19,cy,rgb(ORANGE),2.4f); line(cx+19,cy,cx+27,cy+4,rgb(ORANGE),2.4f);
-            } else {
-                gp::PointF a(cx+18,cy-16),b(cx,cy+14),c(cx+38,cy+10),d(cx+34,cy-12);
-                if(i==2) {
-                    gp::PointF pts[]={a,d,c,b,a,c};
-                    g->DrawLines(&pen,pts,6);
-                    for(auto p:{a,b,c,d})circle(p.X,p.Y,4.5f,rgb(th().card),rgb(GREEN),2);
-                } else {
-                    gp::PointF e(cx+19,cy-16),f(cx+2,cy+14),h(cx+36,cy+14);
-                    line(e.X,e.Y,f.X,f.Y,rgb(BLUE),2); line(f.X,f.Y,h.X,h.Y,rgb(BLUE),2);
-                    line(h.X,h.Y,e.X,e.Y,rgb(BLUE),2);
-                    for(auto p:{e,f,h})circle(p.X,p.Y,6,rgb(BLUE));
-                }
+        if(finished()) {
+            float col=sw/3;
+            const auto& before=comparison.before;
+            const auto& after=comparison.after;
+            for(int i=0;i<2;++i) {
+                const auto& summary=i?after:before;
+                float left=sx+i*col+16;
+                text(i?"CURRENT TRAFFIC":"BEFORE  /  ALL NORMAL",left,sy+12,13,ink(),true);
+                text(pathText(summary),left,sy+36,16,ink(),true,Left,col-32);
+                text(totals(summary),left,sy+65,14,ink(),false,Left,col-32);
+                line(left+col-16,sy+13,left+col-16,sy+88,rgb(th().border));
             }
-            text(titles[i],cx+56,sy+28,13,rgb(i==3?CYAN:PURPLE),true);
-            text(values[i],cx+56,sy+51,21,ink(),true);
+            float left=sx+2*col+16;
+            std::string changed=before.nodes==after.nodes?"No":"Yes";
+            if(after.nodes.empty())changed="Unavailable";
+            text("Route changed? "+changed,left,sy+10,14,ink(),true,Left,col-32);
+            text(difference(),left,sy+32,13,ink(),false,Left,col-32);
+            text(originalNow(),left,sy+52,13,ink(),false,Left,col-32);
+            text("Details and affected roads  >",left,sy+74,12,rgb(darkTheme?CYAN:BLUE),true);
+            hot(sx,sy,sw,101,[this]{ showComparison(); });
+        } else {
+            text(states.empty()?"Run Dijkstra to compare routes.":"Playing recorded steps...",
+                 sx+20,sy+34,17,ink(),true);
         }
 
         if(!status.empty()) {
@@ -367,7 +359,7 @@
         if(askingWeight) {
             float cx=m.X+m.Width/2,cy=m.Y+m.Height/2;
             box(cx-160,cy-65,320,130,rgb(th().panel),rgb(CYAN),10,1.5f);
-            text("Road "+nodeName(pendingU)+" \xE2\x80\x93 "+nodeName(pendingV)+(realMap?" length (km)":" cost"),
+            text("Road "+nodeName(pendingU)+" \xE2\x80\x93 "+nodeName(pendingV)+" length (km)",
                  cx,cy-50,14,ink(),true,Center);
             box(cx-90,cy-22,180,34,rgb(th().card),rgb(th().border),6);
             text(weightText+"|",cx,cy-15,16,ink(),false,Center);
@@ -378,20 +370,29 @@
     void drawRight() {
         float x=(float)W-338,bottom=(float)H-27;
         panel(x,97,324,124);
-        {   // brain icon
-            gp::Pen pen(rgb(PURPLE),2.2f);
-            float cx=x+32,cy=138;
-            for(int side=-1;side<=1;side+=2) {
-                g->DrawEllipse(&pen,cx+side*7-8,cy-17,16.0f,15.0f);
-                g->DrawEllipse(&pen,cx+side*11-8,cy-7,16.0f,15.0f);
-                g->DrawEllipse(&pen,cx+side*7-8,cy+3,16.0f,14.0f);
-            }
-            line(cx,cy-16,cx,cy+17,rgb(PURPLE),2.2f);
+        text("TRAFFIC SIMULATION",x+16,109,14,ink(),true);
+        if(selectedRoad>=0 && selectedRoad<(int)es.size()) {
+            const Edge& road=es[selectedRoad];
+            auto view=describeRoad(road,routingMode());
+            circle(x+22,143,5,rgb(view.color));
+            text(roadName(road)+"   "+view.label+"   /   Weight "+costLabel(road),
+                 x+35,134,13,ink(),true,Left,276);
+            text(number(road.w,2)+" km   /   Normal "+number(view.cost.normalMinutes,2)+
+                 " min   /   Now "+(road.closed?"closed":number(view.cost.minutes,2)+" min"),
+                 x+16,154,12,dim(),false,Left,294);
+        } else {
+            text("Select a road to inspect its weight.",x+16,134,13,ink());
+            text("All normal reopens every road.",x+16,154,12,dim());
         }
-        text("ALGORITHM INFO",x+64,116,13,rgb(PURPLE),true);
-        text("Dijkstra Algorithm",x+64,141,15,ink(),true);
-        text("Finds the shortest path from start to target",x+64,167,12.5f,dim(),false,Left,254);
-        text("by exploring the nearest nodes first.",x+64,186,12.5f,dim(),false,Left,254);
+        for(int i=0;i<2;++i) {
+            float left=x+16+i*150;
+            box(left,179,141,31,rgb(th().card),rgb(i?GREEN:CYAN),6);
+            text(i?"All normal":"Choose road",left+70,186,13,ink(),true,Center);
+            hot(left,179,141,31,[this,i,left]{
+                if(i==0)chooseRoad(left,211);
+                else { restoreTraffic(es); showTraffic=true; runDijkstra(); }
+            });
+        }
 
         // distance table (flexible height, scroll with the mouse wheel)
         float extra=(bottom-914);
@@ -400,7 +401,7 @@
         const State* current=states.empty()?nullptr:&states[step];
         text("DISTANCE TABLE",x+16,247,13,rgb(PURPLE),true);
         text("PLACE",x+20,281,12,ink(),true);
-        text(realMap?(useTime?"TIME (min)":"DIST (km)"):"COST",x+96,281,12,ink(),true);
+        text(useTime?"TIME (min)":"DIST (km)",x+90,281,12,ink(),true,Left,88);
         text("PREV",x+188,281,12,ink(),true);
         text("STATUS",x+246,281,12,ink(),true);
         int rows=std::max(1,(int)((tableH-78)/26));
@@ -457,18 +458,15 @@
             line(cx,cy+14,cx,cy+22,rgb(ORANGE),2.6f); line(cx-11,cy+23,cx+11,cy+23,rgb(ORANGE),2.6f);
         }
         text("RESULT",x+70,resultY+16,13,rgb(CYAN),true);
-        std::vector<int> route=finished()?path():std::vector<int>();
-        if(!route.empty()) {
-            double km,minutes; routeTotals(route,km,minutes);
-            text("Optimal route found!",x+70,resultY+40,16,rgb(GREEN),true);
-            text("The shortest path from "+placeName(source)+" to",x+22,resultY+74,12.5f,ink(),false,Left,290);
-            text(placeName(target)+(!realMap?" costs "+number(km,2)+".":
-                 " is "+number(km,2)+" km,"),x+22,resultY+93,12.5f,ink(),false,Left,290);
-            if(realMap)text("estimated time "+std::to_string((int)std::ceil(minutes-1e-6))+" minutes.",
-                            x+22,resultY+112,12.5f,ink());
+        if(finished()) {
+            const auto& route=comparison.after;
+            text(route.nodes.empty()?"No route":totals(route),x+70,resultY+40,15,ink(),true,Left,238);
+            text("Delays on route   "+affectedText(route.affectedEdges),x+18,resultY+68,13,ink(),false,Left,290);
+            text("All affected   "+affectedText(comparison.affectedEdges),x+18,resultY+89,13,ink(),false,Left,290);
+            text("Click for details  >",x+18,resultY+109,12,rgb(darkTheme?CYAN:BLUE),true);
+            hot(x,resultY,324,bottom-resultY,[this]{ showComparison(); });
         } else {
-            text(finished()?"No route":"Ready to run",x+70,resultY+40,16,dim(),true);
-            text("Choose a start and target, then run.",x+22,resultY+78,12.5f,ink());
+            text("Awaiting final step",x+70,resultY+40,16,dim(),true);
         }
     }
 
