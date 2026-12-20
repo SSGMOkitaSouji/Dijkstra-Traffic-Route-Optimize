@@ -26,6 +26,7 @@ using std::max;
 #include <string>
 #include <vector>
 
+#include "graph_io.h"
 #include "dijkstra.h"
 #include "map_data.h"
 
@@ -256,8 +257,8 @@ class App {
         return id>=0&&id<(int)names.size()?names[id]:"Place "+nodeName(id);
     }
     bool valid(int id) const { return id>=0&&id<(int)vs.size(); }
-    std::string unit() const { return !realMap?"":(useTime?" min":" km"); }
-    static double speed(int traffic) { return traffic==0?24.0:(traffic==1?16.0:9.0); }
+    std::string unit() const { return useTime?" min":" km"; }
+    RoutingMode routingMode() const { return useTime?RoutingMode::Time:RoutingMode::Distance; }
     static unsigned trafficColor(int traffic) { return traffic==0?GREEN:(traffic==1?ORANGE:RED); }
 
     static double haversine(double lat1,double lon1,double lat2,double lon2) {
@@ -319,27 +320,25 @@ class App {
 
     // -------------------------------------------------------------- algorithm
     double edgeCost(const Edge& e) const {
-        return useTime&&realMap?e.w/speed(e.traffic)*60.0:e.w;
+        return roadCost(e,routingMode()).weight;
     }
     void resetAlgo() { states.clear(); step=0; autoPlay=false; stepScroll=-1; }
 
     void runDijkstra(bool showFinal=true) {
-        if(!valid(source)||!valid(target)) { status="Set both start and target first."; return; }
-        std::vector<Edge> weighted=es;
-        for(auto& e:weighted)e.w=edgeCost(e);
         resetAlgo();
-        states=calculateDijkstra((int)vs.size(),weighted,source,target,stopEarly);
-        step=showFinal?(int)states.size()-1:0;
-        status.clear();
+        if(!valid(source)||!valid(target)) { status="Set both start and target first."; return; }
+        try {
+            states=calculateDijkstra((int)vs.size(),es,source,target,stopEarly,routingMode());
+            step=showFinal?(int)states.size()-1:0;
+            status.clear();
+        } catch(const std::exception& error) {
+            resetAlgo();
+            status=error.what();
+        }
     }
     bool finished() const { return !states.empty()&&step==(int)states.size()-1; }
     std::vector<int> path() const {
-        std::vector<int> p;
-        if(states.empty()||!valid(target)||std::isinf(states.back().d[target]))return p;
-        for(int x=target;x!=-1;x=states.back().parent[x])p.push_back(x);
-        std::reverse(p.begin(),p.end());
-        if(p.empty()||p.front()!=source)p.clear();
-        return p;
+        return states.empty()?std::vector<int>{}:reconstructPath(states.back(),source,target);
     }
     int edgeIndex(int u,int v) const {
         for(int i=0;i<(int)es.size();++i)
@@ -353,7 +352,7 @@ class App {
             int k=edgeIndex(p[i-1],p[i]);
             if(k<0)continue;
             km+=es[k].w;
-            minutes+=es[k].w/speed(es[k].traffic)*60.0;
+            minutes+=roadCost(es[k],routingMode()).minutes;
         }
     }
     // Indexes of the states where a place is settled (state 0 = initialise).
@@ -612,63 +611,12 @@ class App {
         try {
             size_t used=0; double w=std::stod(weightText,&used);
             if(used!=weightText.size()||w<0||!std::isfinite(w))throw std::invalid_argument("w");
-            es.push_back({pendingU,pendingV,w,1});
+            es.push_back({pendingU,pendingV,w});
             askingWeight=false; makeCustom(); resetAlgo(); status="Road added.";
         } catch(const std::exception&) { status="Enter a valid non-negative number."; }
     }
 
     // ------------------------------------------------------------ files
-    static std::string trim(const std::string& value) {
-        size_t first=value.find_first_not_of(" \t\r\n");
-        if(first==std::string::npos)return "";
-        size_t last=value.find_last_not_of(" \t\r\n");
-        return value.substr(first,last-first+1);
-    }
-
-    static bool parseCsvRow(const std::string& line,std::vector<std::string>& fields) {
-        fields.clear();
-        std::string field;
-        bool quoted=false,quoteClosed=false;
-        for(size_t i=0;i<line.size();++i) {
-            char ch=line[i];
-            if(quoted) {
-                if(ch=='"') {
-                    if(i+1<line.size()&&line[i+1]=='"') { field+='"'; ++i; }
-                    else { quoted=false; quoteClosed=true; }
-                } else field+=ch;
-            } else if(ch==',') {
-                fields.push_back(trim(field)); field.clear(); quoteClosed=false;
-            } else if(ch=='"'&&!quoteClosed&&trim(field).empty()) {
-                field.clear(); quoted=true;
-            } else if(quoteClosed&&!std::isspace((unsigned char)ch)) {
-                return false;
-            } else field+=ch;
-        }
-        if(quoted)return false;
-        fields.push_back(trim(field));
-        return true;
-    }
-
-    static bool parseInteger(const std::string& value,int& result) {
-        std::istringstream input(value);
-        input>>result;
-        if(!input)return false;
-        input>>std::ws;
-        return input.eof();
-    }
-
-    static bool isCsvHeader(const std::vector<std::string>& fields) {
-        if(fields.size()!=3)return false;
-        auto lower=[](std::string value) {
-            for(char& ch:value)ch=(char)std::tolower((unsigned char)ch);
-            return value;
-        };
-        std::string from=lower(fields[0]),to=lower(fields[1]),weight=lower(fields[2]);
-        bool validFrom=from=="from"||from=="source"||from=="u";
-        bool validTo=to=="to"||to=="target"||to=="v";
-        return validFrom&&validTo&&(weight=="weight"||weight=="cost");
-    }
-
     static std::string fileDialogPath(HWND owner) {
         char filePath[MAX_PATH]={};
         OPENFILENAMEA dialog={};
@@ -687,6 +635,7 @@ class App {
 
     // TXT keeps the original format; an optional "GEO" block restores map positions.
     void save() {
+        if(vs.empty()) { status="Add a place before saving."; return; }
         std::ofstream f("data/graph.txt");
         if(!f) { status="Cannot write data/graph.txt."; return; }
         double minX=1e18,minY=1e18,maxX=-1e18,maxY=-1e18;
@@ -696,19 +645,15 @@ class App {
             minY=std::min(minY,y); maxY=std::max(maxY,y);
         }
         double k=std::min(960.0/std::max(maxX-minX,1.0),640.0/std::max(maxY-minY,1.0));
-        f<<vs.size()<<'\n';
-        for(const auto& v:vs)
-            f<<(int)(40+(worldX(v.lon,15)-minX)*k)<<' '<<(int)(110+(worldY(v.lat,15)-minY)*k)<<'\n';
-        f<<es.size()<<'\n';
-        for(const auto& e:es)f<<e.u<<' '<<e.v<<' '<<e.w<<'\n';
-        f<<source<<' '<<target<<'\n';
-        if(realMap) {
-            f<<"GEO\n"<<std::setprecision(10);
-            for(int i=0;i<(int)vs.size();++i)
-                f<<vs[i].lat<<' '<<vs[i].lon<<' '<<placeName(i)<<'\n';
-            for(const auto& e:es)f<<e.traffic<<'\n';
+        for(auto& v:vs) {
+            v.x=(int)(40+(worldX(v.lon,15)-minX)*k);
+            v.y=(int)(110+(worldY(v.lat,15)-minY)*k);
         }
-        status="Saved to data/graph.txt.";
+        try {
+            writeGraph(f,graph,source,target,realMap,names);
+            f.close();
+            status=f?"Saved to data/graph.txt.":"Graph write failed.";
+        } catch(const std::exception& error) { status=error.what(); }
     }
 
     // Imported graphs have screen coordinates only: place them on a blank canvas.
@@ -734,79 +679,21 @@ class App {
             extension=filePath.substr(dot);
             for(char& ch:extension)ch=(char)std::tolower((unsigned char)ch);
         }
-        if(extension==".csv") {
-            std::vector<Edge> ne;
-            std::vector<std::string> fields;
-            std::string line;
-            int maxId=-1,lineNumber=0;
-            bool sawData=false;
-            while(std::getline(f,line)) {
-                ++lineNumber;
-                std::string bad="Invalid CSV data on line "+std::to_string(lineNumber)+".";
-                if(lineNumber==1&&line.rfind("\xEF\xBB\xBF",0)==0)line.erase(0,3);
-                std::string row=trim(line);
-                if(row.empty()||row[0]=='#')continue;
-                if(!parseCsvRow(row,fields)) { status=bad; return; }
-                if(!sawData&&isCsvHeader(fields)) { sawData=true; continue; }
-                int u,v; double w; size_t used=0;
-                if(fields.size()!=3||!parseInteger(fields[0],u)||!parseInteger(fields[1],v)) {
-                    status=bad; return;
-                }
-                try { w=std::stod(fields[2],&used); }
-                catch(const std::exception&) { status=bad; return; }
-                if(used!=fields[2].size()||u<0||v<0||u>=200||v>=200||u==v||w<0||
-                   !std::isfinite(w)||ne.size()>=2000) { status=bad; return; }
-                for(const auto& e:ne)
-                    if((e.u==u&&e.v==v)||(e.u==v&&e.v==u)) { status="Duplicate road. "+bad; return; }
-                maxId=std::max(maxId,std::max(u,v));
-                ne.push_back({u,v,w,1});
-                sawData=true;
+        try {
+            GraphFile file=readGraph(f,extension==".csv");
+            askingWeight=false;
+            tableScroll=0;
+            if(!file.geographic) {
+                showImported(std::move(file.graph.nodes),std::move(file.graph.edges),
+                             file.source,file.target,"Imported weights treated as km for simulation.");
+                return;
             }
-            if(ne.empty()) { status="CSV file contains no roads."; return; }
-            std::vector<Vertex> nv;
-            int n=maxId+1;
-            for(int i=0;i<n;++i) {
-                double angle=-PI/2+2*PI*i/n;
-                nv.push_back({i,(int)std::lround(525+300*std::cos(angle)),
-                                (int)std::lround(450+300*std::sin(angle))});
-            }
-            showImported(nv,ne,0,n-1,"Imported CSV edge list.");
-            return;
-        }
-        int n,m,s,t;
-        if(!(f>>n)||n<0||n>200) { status="Invalid graph file."; return; }
-        std::vector<Vertex> nv;
-        for(int i=0;i<n;++i) {
-            int x,y;
-            if(!(f>>x>>y)) { status="Invalid vertex data."; return; }
-            nv.push_back({i,x,y});
-        }
-        if(!(f>>m)||m<0||m>2000) { status="Invalid edge count."; return; }
-        std::vector<Edge> ne;
-        for(int i=0;i<m;++i) {
-            int u,v; double w;
-            if(!(f>>u>>v>>w)||u<0||v<0||u>=n||v>=n||u==v||w<0||!std::isfinite(w)) {
-                status="Invalid edge data."; return;
-            }
-            ne.push_back({u,v,w,1});
-        }
-        if(!(f>>s>>t)||s<-1||s>=n||t<-1||t>=n) { status="Invalid source/target."; return; }
-        std::string tag;
-        if(f>>tag&&tag=="GEO") {
-            std::vector<std::string> saved;
-            for(auto& v:nv) {
-                std::string name;
-                if(!(f>>v.lat>>v.lon)) { status="Invalid map data."; return; }
-                std::getline(f,name);
-                saved.push_back(trim(name));
-            }
-            for(auto& e:ne)if(!(f>>e.traffic)||e.traffic<0||e.traffic>2)e.traffic=1;
-            vs=nv; es=ne; names=saved; source=s; target=t; first=-1; mapId=-1; realMap=true;
-            mode=Select; fitView(); resetAlgo(); runDijkstra();
-            status="Loaded saved map graph.";
-            return;
-        }
-        showImported(nv,ne,s,t,"Imported text graph.");
+            graph=std::move(file.graph);
+            names=std::move(file.names);
+            source=file.source; target=file.target; first=-1; mapId=-1; realMap=true;
+            mode=Select; fitView(); runDijkstra();
+            if(file.legacy)status="Legacy low/medium/high mapped to normal/moderate/heavy at 40/25/12 km/h.";
+        } catch(const std::exception& error) { status=error.what(); }
     }
 
     void loadMap(int k) {

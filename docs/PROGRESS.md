@@ -11,3 +11,9 @@ Không có bộ kiểm thử gốc. PASS trên Apple Clang 21 với chương tr�
 Đã rà soát docs/IMPLEMENTATION_PLAN.md và bốn nhật ký trong docs/. Quy định đơn vị, chuyển đổi dữ liệu, vòng đời trạng thái và mốc bình thường.
 
 PASS khi chạy lại bốn mẫu và biên dịch chéo bản gốc bằng LLVM-MinGW UCRT x64, Clang 23.1.8. Chưa thử MSYS2 và giao diện Windows.
+
+## 3. Lõi C++17
+
+Đã rà soát src/{graph.h, traffic.h, dijkstra.*, map_data.cpp, graph_io.*, graphics_ui.cpp}, build.bat, tests/routing.cpp và bốn nhật ký trong docs/. Tách đọc ghi tệp, thêm XY2/GEO2 và cờ đóng. Tính trọng số khi lập danh sách kề, xác thực đầu vào và truy vết độc lập.
+
+PASS tests/routing.cpp trên macOS và biên dịch chéo Win64. Các điều khiển mới và bảng so sánh thuộc bước tiếp theo.

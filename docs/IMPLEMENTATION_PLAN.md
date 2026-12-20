@@ -25,3 +25,7 @@ Xác định src/ là bản chính. Giữ nguyên các tệp gốc trong giai đ
 ### 2. Thiết kế ✓
 
 Quy định đơn vị, chuyển đổi dữ liệu, vòng đời trạng thái và mốc bình thường.
+
+### 3. Lõi C++17 ✓
+
+Tách đọc ghi tệp, thêm XY2/GEO2 và cờ đóng. Tính trọng số khi lập danh sách kề, xác thực đầu vào và truy vết độc lập.

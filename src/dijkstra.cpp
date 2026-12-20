@@ -1,5 +1,6 @@
 #include "dijkstra.h"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iomanip>
@@ -30,12 +31,19 @@ std::string distanceText(double value) {
 }
 
 std::vector<State> calculateDijkstra(int nodeCount,const std::vector<Edge>& edges,
-                                     int source,int target,bool stopAtTarget) {
+                                     int source,int target,bool stopAtTarget,RoutingMode mode,
+                                     const TrafficProfile& profile) {
+    auto valid=[&](int id){ return id>=0 && id<nodeCount; };
+    if(!valid(source)||!valid(target))throw std::invalid_argument("Invalid source or target");
     const double inf=std::numeric_limits<double>::infinity();
     std::vector<std::vector<std::pair<int,double>>> adjacent(nodeCount);
     for(const auto& edge:edges) {
-        adjacent[edge.u].push_back({edge.v,edge.w});
-        adjacent[edge.v].push_back({edge.u,edge.w});
+        if(!valid(edge.u)||!valid(edge.v)||edge.u==edge.v)
+            throw std::invalid_argument("Invalid road endpoints");
+        double weight=roadCost(edge,mode,profile).weight;
+        if(edge.closed)continue;
+        adjacent[edge.u].push_back({edge.v,weight});
+        adjacent[edge.v].push_back({edge.u,weight});
     }
 
     std::vector<State> states;
@@ -63,15 +71,18 @@ std::vector<State> calculateDijkstra(int nodeCount,const std::vector<Edge>& edge
         if(stopAtTarget&&node==target)break;
 
         for(auto [neighbor,weight]:adjacent[node]) {
-            if(!state.done[neighbor]&&state.d[node]+weight<state.d[neighbor]) {
-                state.d[neighbor]=state.d[node]+weight;
+            if(state.done[neighbor])continue;
+            double candidate=state.d[node]+weight;
+            if(!std::isfinite(candidate))throw std::overflow_error("Path cost overflow");
+            if(candidate<state.d[neighbor]) {
+                state.d[neighbor]=candidate;
                 state.parent[neighbor]=node;
                 queue.push({state.d[neighbor],neighbor});
                 state.current=node;
                 state.heap=queue.values();
                 state.message="Relax "+nodeName(node)+" -> "+nodeName(neighbor)+
-                    "; distance("+nodeName(neighbor)+") = "+
-                    distanceText(state.d[neighbor])+".";
+                    "; cost("+nodeName(neighbor)+") = "+
+                    distanceText(state.d[neighbor])+(mode==RoutingMode::Time?" min.":" km.");
                 states.push_back(state);
             }
         }
@@ -83,4 +94,19 @@ std::vector<State> calculateDijkstra(int nodeCount,const std::vector<Edge>& edge
         "Finished: target is unreachable.":"Finished: shortest path found.";
     states.push_back(state);
     return states;
+}
+
+std::vector<int> reconstructPath(const State& state,int source,int target) {
+    const int n=static_cast<int>(state.d.size());
+    if(source<0 || source>=n || target<0 || target>=n ||
+       state.parent.size()!=state.d.size() || !std::isfinite(state.d[target]))return {};
+    std::vector<int> path;
+    for(int id=target;id>=0 && id<n && (int)path.size()<n;id=state.parent[id]) {
+        path.push_back(id);
+        if(id==source) {
+            std::reverse(path.begin(),path.end());
+            return path;
+        }
+    }
+    return {};
 }
