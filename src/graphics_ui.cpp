@@ -8,6 +8,7 @@ using std::min;
 using std::max;
 #include <gdiplus.h>
 #include <direct.h>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -71,14 +72,19 @@ public:
         hwnd=window;
         InitializeCriticalSection(&lock);
         wake=CreateEventA(nullptr,FALSE,FALSE,nullptr);
-        thread=CreateThread(nullptr,0,&Downloader::entry,this,0,nullptr);
+        if(wake)thread=CreateThread(nullptr,0,&Downloader::entry,this,0,nullptr);
     }
     void stop() {
-        if(!thread)return;
-        quit=true;
-        SetEvent(wake);
-        WaitForSingleObject(thread,9000);
-        CloseHandle(thread); thread=nullptr;
+        if(thread) {
+            quit=true;
+            SetEvent(wake);
+            // The worker owns references into this object until it exits.
+            WaitForSingleObject(thread,INFINITE);
+            CloseHandle(thread);
+            thread=nullptr;
+        }
+        if(wake)CloseHandle(wake);
+        DeleteCriticalSection(&lock);
     }
     void request(const Job& job) {
         EnterCriticalSection(&lock);
@@ -112,7 +118,7 @@ private:
     HANDLE thread=nullptr,wake=nullptr;
     HINTERNET internet=nullptr;
     CRITICAL_SECTION lock;
-    volatile bool quit=false;
+    std::atomic<bool> quit{false};
     std::deque<Job> jobs;
     std::set<std::string> pending;
     std::deque<std::pair<Job,std::vector<unsigned char>>> done;
@@ -189,6 +195,7 @@ private:
 };
 
 class App {
+    friend struct DashboardTest;
     static const int DESIGN_W=1672, DESIGN_H=941;
 
     struct Tile {
@@ -478,7 +485,9 @@ class App {
             }
             HGLOBAL memory=GlobalAlloc(GMEM_MOVEABLE,bytes.size());
             if(!memory)continue;
-            std::memcpy(GlobalLock(memory),bytes.data(),bytes.size());
+            void* buffer=GlobalLock(memory);
+            if(!buffer) { GlobalFree(memory); continue; }
+            std::memcpy(buffer,bytes.data(),bytes.size());
             GlobalUnlock(memory);
             std::unique_ptr<Tile> tile(new Tile);
             if(FAILED(CreateStreamOnHGlobal(memory,TRUE,&tile->stream))) { GlobalFree(memory); continue; }
@@ -618,6 +627,10 @@ class App {
         items.push_back("Normal "+number(cost.normalMinutes,2)+" min   |   Now "+
                         (edge.closed?"Closed":number(cost.minutes,2)+" min"));
         int k=popup(items,x,y,edge.closed?-1:edge.traffic,8);
+        applyRoadAction(index,k);
+    }
+    void applyRoadAction(int index,int k) {
+        Edge& edge=es.at(index);
         if(k>=0 && k<=4) {
             if(k==4)edge.closed=!edge.closed;
             else { edge.traffic=k; edge.closed=false; }

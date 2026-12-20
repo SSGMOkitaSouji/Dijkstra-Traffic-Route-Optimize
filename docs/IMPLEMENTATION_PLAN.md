@@ -37,3 +37,7 @@ Thêm Choose road, All normal, bốn màu, đường đóng, viền tím và ch�
 ### 5. So sánh ✓
 
 Chạy mốc với mọi đường thông thoáng, bỏ lưu bước của mốc. Hiển thị hai tuyến, chênh lệch, thời gian tuyến cũ khi có ùn tắc và cạnh bị ảnh hưởng.
+
+### 6. Kiểm thử ✓
+
+Sửa nhãn bị cắt khi kiểm tra ảnh, đồng bộ luồng tải lúc thoát và kiểm tra cấp phát. Cập nhật EXE gốc bằng bản dựng chéo.

@@ -55,7 +55,7 @@
             float y=k==0?256.0f:320.0f;
             int id=k==0?source:target;
             unsigned color=k==0?GREEN:RED;
-            text(k==0?"START":"TARGET",29,y+8,11,rgb(color),true);
+            text(k==0?"FROM":"TO",24,y+8,11,rgb(color),true,Left,48);
             box(76,y,206,53,rgb(th().card),rgb(mode==(k==0?SetS:SetT)?color:th().border),6);
             circle(96,y+25,13,rgb(color));
             text(valid(id)?nodeName(id):"?",96,y+16,13,rgb(0xFFFFFF),true,Center);
@@ -70,12 +70,12 @@
         hot(290,298,32,38,[this]{ std::swap(source,target); runDijkstra(); });
 
         auto dropdown=[&](const char* label,const std::string& value,float y) {
-            text(label,29,y+8,11,ink(),true);
+            text(label,24,y+8,11,ink(),true,Left,76);
             box(104,y,217,32,rgb(th().card),rgb(th().border),5);
             text(value,113,y+7,13,ink(),false,Left,180);
             line(300,y+13,305,y+18,ink(),1.5f); line(305,y+18,310,y+13,ink(),1.5f);
         };
-        dropdown("ALGORITHM",stopEarly?"Dijkstra (stop at target)":"Dijkstra Shortest Path",392);
+        dropdown("METHOD",stopEarly?"Dijkstra (stop at target)":"Dijkstra Shortest Path",392);
         hot(104,392,217,32,[this]{
             int k=popup({"Dijkstra Shortest Path","Dijkstra (stop at target)"},104,425,stopEarly?1:0);
             if(k>=0) { stopEarly=k==1; runDijkstra(); }
@@ -98,7 +98,7 @@
     void drawSteps() {
         float bottom=(float)H-27;
         panel(14,535,322,bottom-535);
-        text("ALGORITHM STEPS",29,547,13,rgb(CYAN),true);
+        text("STEPS",29,547,13,rgb(CYAN),true,Left,147);
         const char* labels[3]={"Step",autoPlay?"Pause":"Auto","Reset"};
         for(int i=0;i<3;++i) {
             float x=184+i*49.0f;
@@ -173,7 +173,7 @@
                 gp::Pen pen(rgb(RED),1.8f); g->DrawRectangle(&pen,ix-6,iy-5,12.0f,14.0f);
                 line(ix-9,iy-5,ix+9,iy-5,rgb(RED),2); line(ix-3,iy-9,ix+3,iy-9,rgb(RED),2);
             }
-            text(labels[i],x[i]+43,120,14,ink(),true,Left,w[i]-(i<2?67:47));
+            text(labels[i],x[i]+38,120,14,ink(),true,Left,w[i]-(i<2?65:42));
             hot(x[i],105,w[i],47,[this,i,modes]{
                 first=-1; askingWeight=false;
                 if(i==4) { clearAll(); return; }
@@ -401,7 +401,7 @@
         const State* current=states.empty()?nullptr:&states[step];
         text("DISTANCE TABLE",x+16,247,13,rgb(PURPLE),true);
         text("PLACE",x+20,281,12,ink(),true);
-        text(useTime?"TIME (min)":"DIST (km)",x+96,281,12,ink(),true);
+        text(useTime?"TIME (min)":"DIST (km)",x+90,281,12,ink(),true,Left,88);
         text("PREV",x+188,281,12,ink(),true);
         text("STATUS",x+246,281,12,ink(),true);
         int rows=std::max(1,(int)((tableH-78)/26));

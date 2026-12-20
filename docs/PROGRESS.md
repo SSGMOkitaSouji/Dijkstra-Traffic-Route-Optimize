@@ -29,3 +29,9 @@ PASS kiểm thử dữ liệu màu và trọng số cùng bộ lõi, biên dịc
 Đã rà soát src/{dijkstra.*, graphics_ui.cpp, ui_draw.inc}, tests/routing.cpp và bốn nhật ký trong docs/. Chạy mốc với mọi đường thông thoáng, bỏ lưu bước của mốc. Hiển thị hai tuyến, chênh lệch, thời gian tuyến cũ khi có ùn tắc và cạnh bị ảnh hưởng.
 
 PASS ví dụ 3 phút ban đầu, 6.5 phút nếu giữ tuyến cũ, 4.5 phút khi đổi tuyến, gồm kiểm tra đóng đường, mất kết nối và biên dịch chéo. Cần thử trực quan hộp thoại và bố cục.
+
+## 6. Kiểm thử
+
+Đã rà soát src/{graphics_ui.cpp, ui_draw.inc}, tests/{routing.cpp, dashboard.cpp}, data/demo.txt, DijkstraVisualizer.exe, docs/screenshots/ và bốn nhật ký trong docs/. Sửa nhãn bị cắt khi kiểm tra ảnh, đồng bộ luồng tải lúc thoát và kiểm tra cấp phát. Cập nhật EXE gốc bằng bản dựng chéo.
+
+PASS cả 10 nhóm trong phạm vi bảng, kể cả sanitizer cho lõi. Dưới Wine cửa sổ EXE hiện, phản hồi WM_NULL và thoát mã 0 sau WM_CLOSE. Đã xem lại năm ảnh kết xuất. NOT TESTED trên Windows thật và GCC MSYS2.
