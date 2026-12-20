@@ -11,3 +11,5 @@
 - **5. So sánh**. src/{dijkstra.*, graphics_ui.cpp, ui_draw.inc}, tests/routing.cpp. Chạy mốc với mọi đường thông thoáng, bỏ lưu bước của mốc. Hiển thị hai tuyến, chênh lệch, thời gian tuyến cũ khi có ùn tắc và cạnh bị ảnh hưởng.
 
 - **6. Kiểm thử**. src/{graphics_ui.cpp, ui_draw.inc}, tests/{routing.cpp, dashboard.cpp}, data/demo.txt, DijkstraVisualizer.exe, docs/screenshots/. Sửa nhãn bị cắt khi kiểm tra ảnh, đồng bộ luồng tải lúc thoát và kiểm tra cấp phát. Cập nhật EXE gốc bằng bản dựng chéo.
+
+- **7. Tài liệu và trình bày**. README.md, docs/{BAO_CAO.md, DEMO.md, TRINH_CHIEU.html}. Hoàn thành báo cáo sáu chương, kịch bản năm phút, vấn đáp và 11 trang trình chiếu ngoại tuyến có lời dẫn.

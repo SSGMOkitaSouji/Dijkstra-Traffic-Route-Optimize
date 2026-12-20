@@ -41,3 +41,7 @@ Chạy mốc với mọi đường thông thoáng, bỏ lưu bước của mốc
 ### 6. Kiểm thử ✓
 
 Sửa nhãn bị cắt khi kiểm tra ảnh, đồng bộ luồng tải lúc thoát và kiểm tra cấp phát. Cập nhật EXE gốc bằng bản dựng chéo.
+
+### 7. Tài liệu và trình bày ✓
+
+Hoàn thành báo cáo sáu chương, kịch bản năm phút, vấn đáp và 11 trang trình chiếu ngoại tuyến có lời dẫn.

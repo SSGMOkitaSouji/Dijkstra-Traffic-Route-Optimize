@@ -43,3 +43,5 @@ g++ -std=c++17 -O2 -static tests/dashboard.cpp src/graph_io.cpp src/dijkstra.cpp
 Với bản dựng chéo thay g++ bằng x86_64-w64-mingw32-clang++ và chạy tệp EXE bằng Wine. Không biên dịch thêm graphics_ui.cpp khi dựng dashboard.exe vì bài kiểm thử đã nạp lớp App trong cùng đơn vị biên dịch.
 
 - **Giai đoạn 6**. PASS cả 10 nhóm trong phạm vi bảng, kể cả sanitizer cho lõi. Dưới Wine cửa sổ EXE hiện, phản hồi WM_NULL và thoát mã 0 sau WM_CLOSE. Đã xem lại năm ảnh kết xuất. NOT TESTED trên Windows thật và GCC MSYS2.
+
+- **Giai đoạn 7**. PASS khi chạy lại bộ C++ thường và sanitizer, biên dịch chéo, thử cửa sổ EXE và bộ GDI+ dưới Wine. Đã kiểm tra liên kết nội bộ và mở cả 11 trang bằng Chrome, xác nhận ảnh, phím chuyển trang và lời dẫn. Còn các mục Windows và dịch vụ bản đồ nêu trong ma trận.

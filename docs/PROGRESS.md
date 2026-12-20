@@ -35,3 +35,9 @@ PASS ví dụ 3 phút ban đầu, 6.5 phút nếu giữ tuyến cũ, 4.5 phút k
 Đã rà soát src/{graphics_ui.cpp, ui_draw.inc}, tests/{routing.cpp, dashboard.cpp}, data/demo.txt, DijkstraVisualizer.exe, docs/screenshots/ và bốn nhật ký trong docs/. Sửa nhãn bị cắt khi kiểm tra ảnh, đồng bộ luồng tải lúc thoát và kiểm tra cấp phát. Cập nhật EXE gốc bằng bản dựng chéo.
 
 PASS cả 10 nhóm trong phạm vi bảng, kể cả sanitizer cho lõi. Dưới Wine cửa sổ EXE hiện, phản hồi WM_NULL và thoát mã 0 sau WM_CLOSE. Đã xem lại năm ảnh kết xuất. NOT TESTED trên Windows thật và GCC MSYS2.
+
+## 7. Tài liệu và trình bày
+
+Đã rà soát README.md, docs/{BAO_CAO.md, DEMO.md, TRINH_CHIEU.html} và bốn nhật ký trong docs/. Hoàn thành báo cáo sáu chương, kịch bản năm phút, vấn đáp và 11 trang trình chiếu ngoại tuyến có lời dẫn.
+
+PASS khi chạy lại bộ C++ thường và sanitizer, biên dịch chéo, thử cửa sổ EXE và bộ GDI+ dưới Wine. Đã kiểm tra liên kết nội bộ và mở cả 11 trang bằng Chrome, xác nhận ảnh, phím chuyển trang và lời dẫn. Còn các mục Windows và dịch vụ bản đồ nêu trong ma trận.

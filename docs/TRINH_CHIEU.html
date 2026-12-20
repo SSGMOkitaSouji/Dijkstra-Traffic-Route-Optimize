@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dijkstra và ùn tắc giao thông</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#030c1c;color:#f4f7ff;font:26px/1.4 Arial,sans-serif}
+main{width:1280px;height:720px;position:absolute;top:50%;left:50%;transform-origin:top left;background:#0b1930}
+section{display:none;padding:62px 72px;height:100%}
+section.active{display:flex;flex-direction:column;justify-content:center}
+h1,h2,p,h3{margin:0}
+h1{font-size:78px;line-height:1.14;letter-spacing:-2px;max-width:1060px}
+h2{font-size:46px;line-height:1.15;letter-spacing:-1px;margin-bottom:38px}
+h3{font-size:28px;margin-bottom:12px;color:#60dfd0}
+p{max-width:1000px;color:#c4d2e6}
+p+p{margin-top:22px}
+strong{color:white}
+em{color:#60dfd0;font-style:normal}
+.lead{font-size:31px;margin-top:36px;max-width:925px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:68px}
+.figure{display:grid;grid-template-columns:790px 1fr;align-items:center;gap:34px}
+img{width:100%;display:block}
+.figure p{font-size:24px}
+.big{font-size:60px;color:#60dfd0;font-weight:bold}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid #334562;padding:14px 10px}
+th{color:#60dfd0}
+td:last-child,th:last-child{text-align:right}
+aside{display:none;position:absolute;bottom:69px;left:72px;right:72px;padding:24px;background:#fcfaff;color:#10213b;font-size:21px;box-shadow:0 4px 40px #0008}
+.notes aside{display:block}
+nav{position:absolute;bottom:18px;right:72px;color:#b1c2d9;font-size:18px;display:flex;align-items:center;gap:20px}
+button{font:inherit;color:inherit;border:0;background:transparent;padding:5px;cursor:pointer}
+button:hover,button:focus-visible{color:#60dfd0}
+@media print{
+ @page{size:1280px 720px;margin:0}
+ body{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ main{position:static;transform:none!important;height:auto}
+ section{display:flex;flex-direction:column;justify-content:center;height:720px;break-after:page;background:#0b1930}
+ nav,.notes aside{display:none}
+}
+</style>
+<main>
+<section>
+<h1>Thuật toán Dijkstra<br>khi đường phố <em>ùn tắc</em></h1>
+<p class="lead">Khi nào đi thêm 1 km lại giúp ta đến sớm hơn?</p>
+<aside>Hỏi lớp chọn đường 2 km hay 3 km. Chờ câu trả lời rồi giới thiệu hai mục tiêu khác nhau. Ví dụ lấy từ data/demo.txt.</aside>
+</section>
+<section>
+<h2>Ứng dụng gốc và phần nhóm mở rộng</h2>
+<div class="split">
+<div><h3>Ứng dụng gốc</h3><p>Người dùng chọn địa điểm trên bốn bản đồ TP.HCM và xem Dijkstra xét từng đỉnh.</p><p>Phiên bản gốc có ba mức giao thông và cho phép đổi giữa km và phút trên bản đồ.</p></div>
+<div><h3>Phần mở rộng</h3><p>Nhóm bổ sung mức nghiêm trọng, cho phép đóng đường và áp dụng mô phỏng cho đồ thị nhập từ tệp.</p><p>Người dùng có thể so sánh tuyến mới với tuyến khi mọi đường đều thông thoáng.</p></div>
+</div>
+<aside>Mở mẫu Trung tâm Q1 và chỉ ra bảng chi phí. Nguồn gốc dự án là SSGMOkitaSouji/Dijkstra-Traffic-Route-Optimize, bản aa9bbe0. Xem docs/IMPLEMENTATION_PLAN.md.</aside>
+</section>
+<section>
+<h2>Hai tuyến nối A với D</h2>
+<p>Đồ thị vô hướng có bốn đỉnh và bốn cạnh. Mỗi cạnh lưu chiều dài theo km, mức giao thông và trạng thái đóng hoặc mở.</p>
+<table style="margin-top:40px">
+<tr><th>Tuyến</th><th>Đoạn đầu</th><th>Đoạn sau</th><th>Tổng chiều dài</th></tr>
+<tr><td>A–B–D</td><td>A–B dài 1 km</td><td>B–D dài 1 km</td><td>2 km</td></tr>
+<tr><td>A–C–D</td><td>A–C dài 1,5 km</td><td>C–D dài 1,5 km</td><td>3 km</td></tr>
+</table>
+<aside>Mở data/demo.txt qua Ctrl+O. Các số 0, 1, 2, 3 trong tệp tương ứng A, B, C, D. Tọa độ chỉ quyết định vị trí hiển thị.</aside>
+</section>
+<section>
+<h2>Dijkstra chọn đỉnh nào tiếp theo?</h2>
+<div class="split">
+<div><h3>Chọn đỉnh</h3><p>Gán A chi phí 0 và các đỉnh khác chi phí vô hạn. Hàng đợi ưu tiên đưa đỉnh có chi phí tạm thời thấp nhất lên đầu.</p><p>Bỏ bản ghi cũ và chốt đỉnh hợp lệ có chi phí nhỏ nhất.</p></div>
+<div><h3>Nới lỏng cạnh</h3><p>Nếu đi qua u giúp giảm chi phí đến v, cập nhật d[v], ghi u là đỉnh trước của v và đưa chi phí mới vào hàng đợi.</p><p>Khi chốt D, có thể lần theo các đỉnh trước để tìm tuyến từ A.</p></div>
+</div>
+<aside>Dùng Step để minh họa. Giải thích điều kiện trọng số không âm và sự khác biệt giữa phát hiện đích với chốt đích. Nguồn trong src/dijkstra.cpp.</aside>
+</section>
+<section>
+<h2>Khi đường thông thoáng, đi qua B mất 3 phút</h2>
+<div class="figure"><img src="screenshots/normal.png" alt="Tuyến qua B có viền tím"><div>
+<h3>40 km/h trên mọi cạnh</h3><p>Qua B, xe đi 2 km trong 3 phút.</p><p>Qua C, xe đi 3 km trong 4,5 phút.</p><p>Viền tím đánh dấu tuyến nhanh nhất. Màu xanh lá biểu thị đường thông thoáng.</p>
+</div></div>
+<aside>Chọn Travel time và All normal. Ảnh kết xuất từ tests/dashboard.cpp dưới Wine. Vận tốc chỉ là giả định mô phỏng.</aside>
+</section>
+<section>
+<h2>Ùn tắc vừa vẫn cho phép đi qua B nhanh hơn</h2>
+<div class="figure"><img src="screenshots/moderate.png" alt="Cạnh A–B màu vàng nằm trong viền tím"><div>
+<h3>A–B giảm còn 25 km/h</h3><p>Đoạn A–B dài 1 km mất 2,4 phút. Đoạn B–D vẫn mất 1,5 phút.</p><p>Tổng cộng <strong>3,9 phút</strong>, nhanh hơn 0,6 phút so với đi qua C.</p>
+</div></div>
+<aside>Đặt A-B ở Moderate. Hỏi lớp cần giảm tốc độ xuống mức nào để hai tuyến bằng nhau. Đáp án là 20 km/h trên A-B. Nguồn trong tests/routing.cpp.</aside>
+</section>
+<section>
+<h2>Vận tốc giảm làm tăng trọng số thời gian</h2>
+<p>Thời gian (phút) = 60 × chiều dài (km) / vận tốc (km/h)</p>
+<table style="margin-top:30px">
+<tr><th>Mức trên A–B</th><th>Vận tốc giả định</th><th>Thời gian cho 1 km</th></tr>
+<tr><td>Bình thường</td><td>40 km/h</td><td>1,5 phút</td></tr>
+<tr><td>Vừa</td><td>25 km/h</td><td>2,4 phút</td></tr>
+<tr><td>Nặng</td><td>12 km/h</td><td>5 phút</td></tr>
+<tr><td>Nghiêm trọng</td><td>5 km/h</td><td>12 phút</td></tr>
+</table>
+<aside>Chỉ ra phần chiều dài không đổi. Trong chế độ km, cả bốn hàng đều có trọng số bằng 1. Khi đóng đường, thuật toán bỏ cạnh khỏi danh sách kề. Nguồn trong src/traffic.h.</aside>
+</section>
+<section>
+<h2>Khi A–B ùn tắc nặng, Dijkstra chọn C</h2>
+<div class="figure"><img src="screenshots/heavy.png" alt="Viền tím chuyển sang tuyến A–C–D"><div>
+<h3>Chạy lại từ A</h3><p>Đến C mất 2,25 phút. Đến B mất 5 phút. Thuật toán chốt C trước B.</p><p>Qua C, chi phí đến D là 2,25 + 2,25 = <strong>4,5 phút</strong>. Thuật toán chốt D trước B.</p>
+</div></div>
+<aside>Chọn Heavy và xem Prev tại hàng D. Ảnh kết xuất từ tests/dashboard.cpp. Chọn Distance để thấy A–B–D vẫn là đường ngắn nhất.</aside>
+</section>
+<section>
+<h2>Đi thêm 1 km giúp đến sớm hơn 2 phút</h2>
+<div class="split">
+<div><h3>Khi A–B ùn tắc nặng</h3><p class="big">6,5 − 4,5 = 2</p><p>Đi qua B mất 6,5 phút. Đi qua C chỉ mất 4,5 phút trong cùng điều kiện giao thông.</p></div>
+<div><h3>So với lúc thông thoáng</h3><p class="big">4,5 − 3 = 1,5</p><p>Dù đã đổi tuyến, chuyến đi vẫn lâu hơn 1,5 phút so với ban đầu.</p></div>
+</div>
+<aside>Nhấn Details. Phân biệt hai phép trừ bằng cách xác định kịch bản cho từng số. Nguồn trong compareRoutes và tests/routing.cpp.</aside>
+</section>
+<section>
+<h2>Kiểm thử đóng đường và phục hồi</h2>
+<div class="figure"><img src="screenshots/closed.png" alt="Đường A–B xám đậm và tuyến thay thế qua C"><div>
+<h3>Đóng A–B</h3><p>Chỉ còn tuyến qua C. Đóng thêm A–C khiến D không thể tới được từ A.</p><p>All normal mở lại mọi đường. Tuyến qua B trở về mức 3 phút.</p>
+</div></div>
+<aside>Mười nhóm kiểm thử đạt trong phạm vi đã chạy trên macOS và Wine. Kiểm thử lõi bao gồm sáu tình huống và hai tiêu chí. Xem docs/TEST_RESULTS.md.</aside>
+</section>
+<section>
+<h2>Giới hạn của mô hình và hướng phát triển</h2>
+<div class="split">
+<div><h3>Phạm vi đã kiểm chứng</h3><p>Mười nhóm kiểm thử đạt trên macOS và Wine trong phạm vi mô phỏng. Nhóm còn cần kiểm tra trên Windows thật với MSYS2.</p><p>Kết quả chỉ áp dụng cho các cạnh đã nhập và vận tốc giả định.</p></div>
+<div><h3>Bước tiếp theo</h3><p>Có thể bổ sung đường một chiều và vận tốc theo khung giờ, rồi so sánh thời gian ước tính với hành trình thực tế.</p><p>OpenStreetMap cung cấp nền. OSRM chỉ hỗ trợ vẽ hình dạng đường.</p></div>
+</div>
+<aside>Trở lại câu hỏi mở đầu. Khi đoạn A–B chậm hơn 20 km/h và các cạnh khác giữ nguyên 40 km/h, đi vòng qua C nhanh hơn. Mời lớp thử một kịch bản khác. Nguồn trong docs/BAO_CAO.md, chương 5 và 6.</aside>
+</section>
+<nav><button id="notes" aria-label="Lời dẫn">Lời dẫn (N)</button><button id="prev" aria-label="Trang trước">←</button><span id="page"></span><button id="next" aria-label="Trang sau">→</button></nav>
+</main>
+<script>
+const main=document.querySelector('main'),slides=[...document.querySelectorAll('section')];
+let current=0;
+function show(n){
+ current=Math.max(0,Math.min(n,slides.length-1));
+ slides.forEach((s,i)=>s.classList.toggle('active',i===current));
+ document.querySelector('#page').textContent=(current+1)+' / '+slides.length;
+ main.classList.remove('notes');
+}
+function resize(){
+ main.style.transform='scale('+Math.min(innerWidth/1280,innerHeight/720)+') translate(-50%,-50%)';
+}
+document.querySelector('#prev').onclick=()=>show(current-1);
+document.querySelector('#next').onclick=()=>show(current+1);
+document.querySelector('#notes').onclick=()=>main.classList.toggle('notes');
+onkeydown=e=>{
+ if(e.key==='ArrowRight'||e.key==='PageDown')show(current+1);
+ if(e.key==='ArrowLeft'||e.key==='PageUp')show(current-1);
+ if(e.key.toLowerCase()==='n')main.classList.toggle('notes');
+};
+onresize=resize;
+resize();
+show(0);
+</script>
+</html>

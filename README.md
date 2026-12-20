@@ -1,96 +1,76 @@
-# Dijkstra Traffic Route Visualizer - Win32 GDI version
+# Dijkstra và mô phỏng ùn tắc giao thông
 
-This version uses the native Windows **Win32 GDI** API and does not require WinBGIm
-or `libbgi.a`.
-The Dijkstra inspector, priority queue, recorded states, Step/Auto/Reset, and TXT/CSV
-imports are retained. The four Ho Chi Minh City presets display OpenStreetMap tiles and
-draw the selected route using road geometry from OSRM.
+Ứng dụng C++17 cho Windows 10/11, dùng Win32 GDI và GDI+. Người dùng chọn đường, đặt mức ùn tắc hoặc đóng đường và quan sát Dijkstra tính lại tuyến. Ở ví dụ dưới đây, tuyến 2 km qua B mất 6,5 phút. Tuyến 3 km qua C chỉ mất 4,5 phút trong **cùng điều kiện giao thông**.
 
-The interface uses a dark three-column dashboard: route controls and algorithm steps
-on the left, a dark-styled interactive street map in the center, and Dijkstra's
-distance table, min-heap, log, and result on the right. The District 1 preset uses the
-sample route shown in the UI reference, from Ben Thanh to Bach Dang (3.2 km).
+![Đường A–B ùn tắc nặng và tuyến A–C–D có viền tím](docs/screenshots/heavy.png)
 
-## Requirements
+Ảnh do bộ kiểm thử Win32 vẽ dưới Wine. Dữ liệu hoàn toàn mô phỏng. Đồ thị chỉ gồm các cạnh đã khai báo. Không dùng để chỉ đường thực tế.
 
-- Windows 10/11
-- MSYS2 UCRT64 MinGW-w64 GCC (C++17)
-- Internet connection for map tiles and road geometry
+## Chạy thử trong một phút
 
-## Build (MinGW-w64)
+1. Dùng **DijkstraVisualizer.exe ở thư mục gốc** cùng thư mục data. Thư mục DijkstraVisualizer_new là bản lưu cũ của dự án gốc.
+2. Nhấn Ctrl+O, mở [data/demo.txt](data/demo.txt), chọn **Weight → Travel time (min)**. Tuyến A–B–D dài 2 km mất 3 phút.
+3. Chọn **Choose road → A-B → Heavy** hoặc bấm chuột phải lên đoạn A–B. Xem trọng số 5 phút và tuyến mới A–C–D. Bấm thanh so sánh để xem chi tiết.
+4. Đổi sang **Distance (km)** để thấy A–B–D vẫn ngắn nhất. Chọn **Close road** để loại A–B. **All normal** mở lại mọi đường và xóa mọi mức ùn tắc.
+5. [Kịch bản trình diễn và vấn đáp](docs/DEMO.md) có đủ sáu tình huống. Mở [bài trình chiếu tiếng Việt](docs/TRINH_CHIEU.html) bằng trình duyệt từ bản sao cục bộ, giữ thư mục screenshots cạnh tệp HTML.
 
-Run `build.bat` from the project root. Alternatively, with MSYS2 UCRT64 GCC on PATH:
+## Dựng ứng dụng trên Windows
 
-```bash
-g++ -std=c++17 -O2 -static -mwindows src/main.cpp src/graphics_ui.cpp src/dijkstra.cpp src/map_data.cpp -o DijkstraVisualizer.exe -lgdi32 -lcomdlg32 -luuid -loleaut32 -lole32 -luser32 -lkernel32 -lwininet -lgdiplus
+Cài MSYS2 và mở **MSYS2 UCRT64**. Cập nhật bằng `pacman -Syu`, khởi động lại shell nếu được yêu cầu, rồi chạy `pacman -S --needed mingw-w64-ucrt-x86_64-gcc`. Thư viện Windows dùng khi liên kết đã có trong bộ công cụ MinGW-w64. Không cần WinBGIm.
+
+Trong VS Code chọn **File → Open Folder** và mở thư mục chứa build.bat. Có thể cài tiện ích C/C++ và chọn trình biên dịch `C:\msys64\ucrt64\bin\g++.exe`. Trong terminal PowerShell tại thư mục gốc chạy lần lượt hai lệnh sau. Chỉ chạy EXE sau khi thấy thông báo dựng thành công.
+
+```powershell
+.\build.bat
+.\DijkstraVisualizer.exe
 ```
 
-## Source layout
+Nếu dùng shell UCRT64 tại thư mục gốc, có thể dùng lệnh tương đương.
 
-- `src/main.cpp`: Windows entry point.
-- `src/graphics_ui.cpp` / `src/graphics_ui.h`: dashboard drawing, map interaction,
-  import/export, and animation controls.
-- `src/graph.h`: graph, node, edge, and algorithm-state types.
-- `src/map_data.cpp` / `src/map_data.h`: the four named-city presets.
-- `src/dijkstra.cpp` / `src/dijkstra.h`: shortest-path computation and recorded states.
-
-## Run
-
-```bash
-DijkstraVisualizer.exe
+```sh
+g++ -std=c++17 -O2 -static -mwindows src/main.cpp src/graphics_ui.cpp src/dijkstra.cpp src/map_data.cpp src/graph_io.cpp -o DijkstraVisualizer.exe -lgdi32 -lcomdlg32 -luuid -loleaut32 -lole32 -luser32 -lkernel32 -lwininet -lgdiplus
+./DijkstraVisualizer.exe
 ```
 
-The application opens the District 1 preset on startup. Choose another preset using the
-banner buttons, then click **Run Algorithm** or **Auto** to inspect Dijkstra and display
-its route on the real street map. Use the map's `+`, `-`, and center controls to navigate.
+Bản EXE trong nhánh này được biên dịch chéo bằng LLVM-MinGW UCRT x64 trên macOS và thử khởi động với Wine. Xem [phạm vi đã kiểm thử](docs/TEST_RESULTS.md) trước khi trình diễn. Cần xác nhận lại trên Windows thật với MSYS2.
 
-## Controls
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Không tìm thấy g++ | Chọn đúng shell UCRT64, kiểm tra `g++ --version` và thêm thư mục ucrt64/bin vào PATH nếu MSYS2 nằm ở vị trí khác. |
+| Lỗi liên kết readGraph hoặc GDI+ | Dùng lệnh đầy đủ có graph_io.cpp và các thư viện ở cuối. Không biên dịch riêng tệp .inc. |
+| Permission denied khi ghi EXE | Đóng phiên đang chạy, dùng thư mục có quyền ghi và dựng lại. |
+| Không tải được bản đồ | Vẫn tính được tuyến trên nền trống. Dùng demo.txt để minh họa ngoại tuyến. |
+| Không còn đường đi | Kiểm tra các đường đóng, chọn All normal và kiểm tra kết nối của đồ thị. |
 
-- Top tabs: choose a preset. Moon: dark/light theme. Gear: import, save, legend,
-  traffic colors, road costs, Auto speed, reload preset.
-- Start / Target cards: pick a place from a list; the arrow button swaps them.
-- ALGORITHM: run to completion or stop at the target. WEIGHT: distance or travel time.
-- Add Place: click the map. Add Road: click two places, then confirm the length.
-- Drag a place to move it, drag the map to pan, mouse wheel to zoom.
-- Right-click a place (start, target, delete) or a road (traffic level, delete).
-- Step / Auto / Reset, or click an item in Algorithm Steps to jump to it.
-- Space: Auto; Left/Right: previous/next state; Ctrl+S: save; Ctrl+O: import;
-  Esc: cancel the current tool, then exit.
+## Điều khiển
 
-Traffic levels are sample data: low 24, medium 16, high 9 km/h. Saved TXT files keep
-the old format and add an optional `GEO` block (positions, names, traffic levels).
-Map tiles and road shapes are downloaded in the background and cached in `data/`.
-The interface code is in `src/graphics_ui.cpp`, `src/ui_draw.inc` and `src/ui_events.inc`.
+- Chọn một trong bốn bản đồ TP.HCM, đổi giao diện sáng/tối hoặc dùng bánh răng để nhập, lưu, bật chú giải, màu, trọng số, hình học OSRM, tốc độ Auto và tải lại mẫu.
+- Chọn From và To hoặc bấm chuột phải lên đỉnh. Nút mũi tên đổi chiều. Method chọn chạy hết hoặc dừng khi chốt đích. Run Algorithm hiển thị kết quả cuối.
+- Add Place thêm đỉnh. Add Road nối hai đỉnh và nhập km. Kéo đỉnh đổi vị trí hiển thị, chiều dài đã nhập giữ nguyên. Kéo nền, cuộn để thu phóng, dùng tâm ngắm để căn lại bản đồ. Esc hủy thao tác và thoát nếu không có công cụ đang mở.
+- Step, Auto hoặc phím cách, phím trái/phải và danh sách Steps dùng để xem lại trạng thái. Reset xóa lịch sử tính toán và giữ giao thông. All normal thay đổi giao thông. Chỉnh giao thông dừng Auto và chạy lại khi có đủ hai đầu mút.
+- Viền tím đánh dấu tuyến tối ưu. Lõi đường xanh lá, vàng, cam, đỏ ứng với bình thường, vừa, nặng, nghiêm trọng. Xám đậm là đường đóng. Reopen giữ mức trước lúc đóng. Chọn một mức cụ thể cũng mở đường.
+- Ctrl+S **ghi đè data/graph.txt** cạnh EXE. Sao lưu tệp này nếu muốn giữ phiên trước. Ctrl+O mở TXT hoặc CSV.
 
-Map backgrounds use the HOT style from OpenStreetMap France, darkened in the app to
-match the dashboard palette, with visible OpenStreetMap/HOT attribution. Tiles are
-cached in `data/tiles` for seven days to avoid unnecessary downloads. Route geometry is
-requested from the public OSRM demo service when Dijkstra finishes. These services
-require Internet access and are best-effort. The preset graph weights and named-place
-coordinates are illustrative estimates, not measured travel distances or a complete
-street-network graph. Colored non-route links visualize those estimated graph costs;
-the app does not receive live traffic data. Travel time is estimated from the sample traffic levels.
+## Dữ liệu và tương thích
 
-## Import formats
+Đồ thị vô hướng, tối đa 200 đỉnh và 2.000 cạnh, ID bắt đầu từ 0. Cấm khuyên, cạnh trùng hai chiều và độ dài âm hoặc không hữu hạn. TXT và CSV không có giao thông mặc định ở mức bình thường, tối ưu theo số gốc và giả định mỗi đơn vị là một km để mô phỏng thời gian. Hãy quy đổi trước nếu dữ liệu dùng đơn vị khác.
 
-The existing TXT format is retained: vertex count, one `x y` coordinate per vertex,
-edge count, one `u v weight` per edge, then the start and target IDs. Vertex IDs are
-zero-based.
+- [TXT mẫu](data/demo.txt) gồm số đỉnh, từng cặp x y, số cạnh, từng bộ u v km, rồi ID nguồn và đích. Giá trị -1 ở đầu mút biểu thị chưa chọn.
+- [CSV mẫu](sample.csv) có ba cột from,to,weight, tiêu đề tùy chọn. Đỉnh thiếu ID ở giữa trở thành đỉnh cô lập. Ứng dụng sắp các đỉnh thành vòng tròn, chọn 0 và ID lớn nhất.
+- Phần mở rộng GEO cũ chứa tọa độ và tên từng đỉnh, rồi mức 0/1/2 từng đường. Low, medium, high từng dùng 24/16/9 km/h. Dữ liệu cũ và bốn mẫu giữ thứ tự mức, chuyển thành Normal, Moderate, Heavy với 40/25/12 km/h. Vì vậy thời gian ước tính thay đổi. Severe dùng 5 km/h. Sửa simulationSpeeds trong src/traffic.h và dựng lại để đổi cấu hình.
+- Bản mới ghi GEO2 cho bản đồ hoặc XY2 cho mặt phẳng. GEO2 chứa mỗi dòng vĩ độ, kinh độ và tên. Cả hai kết thúc bằng một dòng `mức cờ_đóng` mỗi cạnh, mức 0–3 và cờ 0/1. Trình đọc cũ có thể bỏ qua phần mở rộng và mất trạng thái khi lưu lại.
 
-CSV imports use one undirected edge per row with three columns: `from,to,weight`.
-An optional header such as `from,to,weight` is accepted. Endpoints must be zero-based
-integer IDs from 0 to 199; missing IDs become isolated places. The app assigns map
-positions automatically, starts at ID 0, and targets the highest ID. For example:
+Nền bản đồ do OpenStreetMap contributors và HOT cung cấp qua OpenStreetMap France. Khi bật OSRM, ứng dụng gửi tọa độ hai đầu từng cạnh tới máy chủ minh họa để lấy hình dạng đường. Hình học này chỉ dùng để vẽ. Bộ nhớ đệm data/tiles và data/routes có thời hạn bảy ngày. Dùng đồ thị XY khi cần chạy không có mạng.
 
-```csv
-from,to,weight
-0,1,4
-0,2,7
-1,2,2
+## Kiểm thử độc lập trên macOS và Linux
+
+Từ thư mục gốc, dùng Apple Clang hoặc thay clang++ bằng g++ có hỗ trợ C++17. Lệnh này chỉ cần thư viện chuẩn. Tệp EXE không chạy trực tiếp trên macOS.
+
+```sh
+clang++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc tests/routing.cpp src/dijkstra.cpp src/map_data.cpp src/graph_io.cpp -o /tmp/traffic-tests
+/tmp/traffic-tests
 ```
 
-## Notes
+Xem [kiến trúc và kế hoạch](docs/IMPLEMENTATION_PLAN.md), [báo cáo sáu chương](docs/BAO_CAO.md), [kết quả và lệnh kiểm thử GDI+](docs/TEST_RESULTS.md), [tiến độ](docs/PROGRESS.md) và [nhật ký thay đổi](docs/CHANGELOG.md).
 
-- The graph is undirected and uses non-negative edge weights.
-- Vertex positions are canvas coordinates, not GPS coordinates.
-- Rendering and mouse/keyboard input use native Win32 GDI and Windows messages.
+Dự án kế thừa [Dijkstra-Traffic-Route-Optimize của SSGMOkitaSouji](https://github.com/SSGMOkitaSouji/Dijkstra-Traffic-Route-Optimize) tại aa9bbe0. Bản gốc đã có Dijkstra, ghi vết, bản đồ, chỉnh sửa, nhập tệp và ba mức giao thông. Nhánh này mở rộng mô hình chi phí, đóng đường, so sánh và kiểm thử.
