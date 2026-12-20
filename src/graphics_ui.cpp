@@ -210,6 +210,7 @@ class App {
     std::vector<Edge>& es=graph.edges;
     std::vector<std::string> names;
     std::vector<State> states;
+    RouteComparison comparison;
 
     int selectedRoad=-1;
     int source=-1,target=-1,step=0,first=-1;
@@ -329,13 +330,14 @@ class App {
         return e.closed?"Closed":number(describeRoad(e,routingMode()).cost.weight,2)+unit();
     }
     std::string roadName(const Edge& e) const { return nodeName(e.u)+"-"+nodeName(e.v); }
-    void resetAlgo() { states.clear(); step=0; autoPlay=false; stepScroll=-1; }
+    void resetAlgo() { states.clear(); comparison={}; step=0; autoPlay=false; stepScroll=-1; }
 
     void runDijkstra(bool showFinal=true) {
         resetAlgo();
         if(!valid(source)||!valid(target)) { status="Set both start and target first."; return; }
         try {
             states=calculateDijkstra((int)vs.size(),es,source,target,stopEarly,routingMode());
+            comparison=compareRoutes(graph,source,target,routingMode(),states.back());
             step=showFinal?(int)states.size()-1:0;
             status.clear();
         } catch(const std::exception& error) {
@@ -345,22 +347,58 @@ class App {
     }
     bool finished() const { return !states.empty()&&step==(int)states.size()-1; }
     std::vector<int> path() const {
-        return states.empty()?std::vector<int>{}:reconstructPath(states.back(),source,target);
+        return comparison.after.nodes;
     }
     int edgeIndex(int u,int v) const {
         for(int i=0;i<(int)es.size();++i)
             if((es[i].u==u&&es[i].v==v)||(es[i].u==v&&es[i].v==u))return i;
         return -1;
     }
-    // Distance (km or raw cost) and travel time of the found route.
-    void routeTotals(const std::vector<int>& p,double& km,double& minutes) const {
-        km=0; minutes=0;
-        for(size_t i=1;i<p.size();++i) {
-            int k=edgeIndex(p[i-1],p[i]);
-            if(k<0)continue;
-            km+=es[k].w;
-            minutes+=roadCost(es[k],routingMode()).minutes;
+    static std::string pathText(const RouteSummary& route) {
+        if(route.nodes.empty())return "No route";
+        std::string out;
+        for(int node:route.nodes) {
+            if(!out.empty())out+=" > ";
+            out+=nodeName(node);
         }
+        return out;
+    }
+    static std::string totals(const RouteSummary& route) {
+        if(route.nodes.empty())return "Unavailable";
+        return number(route.km,2)+" km  /  "+number(route.minutes,2)+" min";
+    }
+    std::string affectedText(const std::vector<int>& indices) const {
+        std::string out;
+        for(int index:indices) {
+            if(!out.empty())out+=", ";
+            out+=roadName(es[index]);
+        }
+        return out.empty()?"None":out;
+    }
+    std::string difference() const {
+        if(comparison.before.nodes.empty() || comparison.after.nodes.empty())return "Time change unavailable";
+        double delta=comparison.after.minutes-comparison.before.minutes;
+        if(std::abs(delta)<1e-9)delta=0;
+        return std::string("Time change ")+(delta>0?"+":"")+number(delta,2)+" min";
+    }
+    std::string originalNow() const {
+        if(comparison.before.nodes.empty())return "No baseline route";
+        double value=comparison.originalMinutesNow;
+        return std::isinf(value)?"Original route blocked":"Original route now "+number(value,2)+" min";
+    }
+    void showComparison() {
+        if(!finished())return;
+        std::ostringstream details;
+        details<<placeName(source)<<"  >  "<<placeName(target)<<"\n\n"
+               <<"Before (normal)   "<<totals(comparison.before)<<"\n"<<pathText(comparison.before)
+               <<"\n\nCurrent   "<<totals(comparison.after)<<"\n"<<pathText(comparison.after)
+               <<"\n\n"<<difference()<<"\n"<<originalNow()
+               <<"\nDelays on current route   "<<affectedText(comparison.after.affectedEdges)
+               <<"\nAffected roads   "<<affectedText(comparison.affectedEdges);
+        // Bound dialog height for large imports. The road picker lists every edge.
+        std::string message=details.str();
+        if(message.size()>2200)message=message.substr(0,2200)+"... (see Choose road)";
+        MessageBoxW(hwnd,toWide(message).c_str(),L"Simulated route comparison",MB_OK|MB_ICONINFORMATION);
     }
     // Indexes of the states where a place is settled (state 0 = initialise).
     std::vector<int> visitStates() const {

@@ -33,3 +33,7 @@ Tách đọc ghi tệp, thêm XY2/GEO2 và cờ đóng. Tính trọng số khi l
 ### 4. Hiển thị và tương tác ✓
 
 Thêm Choose road, All normal, bốn màu, đường đóng, viền tím và chế độ hình học OSRM tùy chọn. Đồng bộ trọng số cho đồ thị nhập.
+
+### 5. So sánh ✓
+
+Chạy mốc với mọi đường thông thoáng, bỏ lưu bước của mốc. Hiển thị hai tuyến, chênh lệch, thời gian tuyến cũ khi có ùn tắc và cạnh bị ảnh hưởng.

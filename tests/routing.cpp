@@ -42,12 +42,24 @@ int main() {
     edges[0].traffic=2;
     assert(near(roadCost(edges[0],timeMode).weight,5) && edges[0].w==1);
     assert(route()==b && route(distanceMode)==a);
+    auto compare=[&] {
+        Graph graph{std::vector<Node>(4),edges};
+        auto states=calculateDijkstra(4,edges,0,3,true,timeMode);
+        return compareRoutes(graph,0,3,timeMode,states.back());
+    };
+    auto result=compare();
+    assert(result.before.nodes==a && result.after.nodes==b);
+    assert(near(result.before.minutes,3) && near(result.after.minutes,4.5));
+    assert(near(result.originalMinutesNow,6.5));
+    assert(result.affectedEdges==Path{0} && result.after.affectedEdges.empty());
     edges[2].traffic=3;
     assert(near(roadCost(edges[2],timeMode).minutes,18));
     assert(route()==a);
     edges[0].closed=true;
     assert(route()==b && route(distanceMode)==b);
+    assert(std::isinf(compare().originalMinutesNow));
     edges[2].closed=true;
+    assert(compare().after.nodes.empty());
     assert(route().empty() && route(distanceMode).empty());
     restoreTraffic(edges);
     assert(route()==a);
