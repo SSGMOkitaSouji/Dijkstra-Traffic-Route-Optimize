@@ -50,26 +50,27 @@
         dragNode=-1; refresh();
     }
     void rightClick(double x,double y) {
-        if(askingWeight||!mapRect().Contains((gp::REAL)x,(gp::REAL)y))return;
+        if(pressed||askingWeight||y>mapRect().GetBottom()-119||!mapRect().Contains((gp::REAL)x,(gp::REAL)y))return;
         int i=placeAt(x,y);
         if(i>=0) {
             int k=popup({"Set as start","Set as target","-","Delete place"},(float)x,(float)y);
             if(k==0) { source=i; runDijkstra(); }
             else if(k==1) { target=i; runDijkstra(); }
             else if(k==3)removePlace(i);
-        } else for(int e=0;e<(int)es.size();++e) {
-            std::vector<gp::PointF> shape=edgeShape(es[e]);
-            for(size_t s=1;s<shape.size();++s) {
-                double ax=shape[s-1].X,ay=shape[s-1].Y,dx=shape[s].X-ax,dy=shape[s].Y-ay,len=dx*dx+dy*dy;
-                double t=len>0?std::max(0.0,std::min(1.0,((x-ax)*dx+(y-ay)*dy)/len)):0;
-                if(std::hypot(x-ax-t*dx,y-ay-t*dy)<8) {
-                    int k=popup({"Traffic: low","Traffic: medium","Traffic: high","-","Delete road"},
-                                (float)x,(float)y,es[e].traffic);
-                    if(k>=0&&k<3) { es[e].traffic=k; runDijkstra(); }
-                    else if(k==4) { es.erase(es.begin()+e); makeCustom(); resetAlgo(); status="Road deleted."; }
-                    refresh(); return;
+        } else {
+            double best=8;
+            int nearest=-1;
+            for(int e=0;e<(int)es.size();++e) {
+                auto shape=edgeShape(es[e]);
+                for(size_t j=1;j<shape.size();++j) {
+                    double ax=shape[j-1].X,ay=shape[j-1].Y;
+                    double dx=shape[j].X-ax,dy=shape[j].Y-ay,len=dx*dx+dy*dy;
+                    double t=len>0?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0;
+                    double distance=std::hypot(x-ax-t*dx,y-ay-t*dy);
+                    if(distance<best) { best=distance; nearest=e; }
                 }
             }
+            if(nearest>=0)editRoad(nearest,(float)x,(float)y);
         }
         refresh();
     }
@@ -145,6 +146,7 @@
             refresh(); return 0;
         }
         case WM_KEYDOWN: {
+            if(pressed || (askingWeight && wp!=VK_ESCAPE))return 0;
             bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
             if(wp==VK_ESCAPE) {
                 if(askingWeight)askingWeight=false;

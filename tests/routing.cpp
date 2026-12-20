@@ -1,3 +1,4 @@
+#include "traffic_view.h"
 #include "dijkstra.h"
 #include "graph_io.h"
 #include "map_data.h"
@@ -24,6 +25,18 @@ int main() {
         return reconstructPath(states.back(),0,3);
     };
     const Path a{0,1,3}, b{0,2,3};
+    const unsigned colors[]{0x24BD72,0xF5D92F,0xFF882D,0xF34650};
+    const double times[]{3,4.8,10,24};
+    for(int level=0;level<4;++level) {
+        Edge e{0,1,2,level};
+        auto view=describeRoad(e,timeMode);
+        assert(view.color==colors[level] && view.color!=routeColor);
+        assert(near(view.cost.weight,times[level]));
+        assert(near(describeRoad(e,distanceMode).cost.weight,2));
+        e.closed=true;
+        auto closed=describeRoad(e,distanceMode);
+        assert(closed.color==0x505865 && std::isinf(closed.cost.weight));
+    }
     assert(route()==a);
     assert(near(roadCost(edges[0],timeMode).weight,1.5));
     edges[0].traffic=2;

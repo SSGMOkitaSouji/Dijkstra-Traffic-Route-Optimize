@@ -5,3 +5,5 @@
 - **2. Thiết kế**. docs/IMPLEMENTATION_PLAN.md. Quy định đơn vị, chuyển đổi dữ liệu, vòng đời trạng thái và mốc bình thường.
 
 - **3. Lõi C++17**. src/{graph.h, traffic.h, dijkstra.*, map_data.cpp, graph_io.*, graphics_ui.cpp}, build.bat, tests/routing.cpp. Tách đọc ghi tệp, thêm XY2/GEO2 và cờ đóng. Tính trọng số khi lập danh sách kề, xác thực đầu vào và truy vết độc lập.
+
+- **4. Hiển thị và tương tác**. src/{graphics_ui.cpp, ui_draw.inc, ui_events.inc, traffic_view.h}, tests/routing.cpp. Thêm Choose road, All normal, bốn màu, đường đóng, viền tím và chế độ hình học OSRM tùy chọn. Đồng bộ trọng số cho đồ thị nhập.

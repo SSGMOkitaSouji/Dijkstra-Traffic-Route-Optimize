@@ -17,3 +17,9 @@ PASS khi chạy lại bốn mẫu và biên dịch chéo bản gốc bằng LLVM
 Đã rà soát src/{graph.h, traffic.h, dijkstra.*, map_data.cpp, graph_io.*, graphics_ui.cpp}, build.bat, tests/routing.cpp và bốn nhật ký trong docs/. Tách đọc ghi tệp, thêm XY2/GEO2 và cờ đóng. Tính trọng số khi lập danh sách kề, xác thực đầu vào và truy vết độc lập.
 
 PASS tests/routing.cpp trên macOS và biên dịch chéo Win64. Các điều khiển mới và bảng so sánh thuộc bước tiếp theo.
+
+## 4. Hiển thị và tương tác
+
+Đã rà soát src/{graphics_ui.cpp, ui_draw.inc, ui_events.inc, traffic_view.h}, tests/routing.cpp và bốn nhật ký trong docs/. Thêm Choose road, All normal, bốn màu, đường đóng, viền tím và chế độ hình học OSRM tùy chọn. Đồng bộ trọng số cho đồ thị nhập.
+
+PASS kiểm thử dữ liệu màu và trọng số cùng bộ lõi, biên dịch chéo Win64 thành công. Chưa kiểm tra điểm ảnh, menu và sự kiện trên Windows.

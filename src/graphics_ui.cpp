@@ -26,6 +26,7 @@ using std::max;
 #include <string>
 #include <vector>
 
+#include "traffic_view.h"
 #include "graph_io.h"
 #include "dijkstra.h"
 #include "map_data.h"
@@ -210,9 +211,11 @@ class App {
     std::vector<std::string> names;
     std::vector<State> states;
 
+    int selectedRoad=-1;
     int source=-1,target=-1,step=0,first=-1;
     Mode mode=Select;
     int mapId=0;               // preset index, -1 = custom graph
+    bool useGeometry=false;
     bool realMap=true;         // false for imported x/y graphs
     double centerLat=10.777,centerLon=106.702,zoom=15;
 
@@ -240,6 +243,11 @@ class App {
     // ------------------------------------------------------------------ helpers
     static std::string number(double value,int decimals=1) {
         if(std::isinf(value))return "INF";
+        if(value!=0 && (std::abs(value)<std::pow(10.0,-decimals) || std::abs(value)>=1e6)) {
+            std::ostringstream compact;
+            compact<<std::setprecision(4)<<value;
+            return compact.str();
+        }
         std::ostringstream out;
         out<<std::fixed<<std::setprecision(decimals)<<value;
         std::string s=out.str();
@@ -259,8 +267,6 @@ class App {
     bool valid(int id) const { return id>=0&&id<(int)vs.size(); }
     std::string unit() const { return useTime?" min":" km"; }
     RoutingMode routingMode() const { return useTime?RoutingMode::Time:RoutingMode::Distance; }
-    static unsigned trafficColor(int traffic) { return traffic==0?GREEN:(traffic==1?ORANGE:RED); }
-
     static double haversine(double lat1,double lon1,double lat2,double lon2) {
         double a=std::pow(std::sin((lat2-lat1)*PI/360),2)+
                  std::cos(lat1*PI/180)*std::cos(lat2*PI/180)*std::pow(std::sin((lon2-lon1)*PI/360),2);
@@ -319,9 +325,10 @@ class App {
     }
 
     // -------------------------------------------------------------- algorithm
-    double edgeCost(const Edge& e) const {
-        return roadCost(e,routingMode()).weight;
+    std::string costLabel(const Edge& e) const {
+        return e.closed?"Closed":number(describeRoad(e,routingMode()).cost.weight,2)+unit();
     }
+    std::string roadName(const Edge& e) const { return nodeName(e.u)+"-"+nodeName(e.v); }
     void resetAlgo() { states.clear(); step=0; autoPlay=false; stepScroll=-1; }
 
     void runDijkstra(bool showFinal=true) {
@@ -398,7 +405,7 @@ class App {
     std::vector<gp::PointF> edgeShape(const Edge& e) {
         std::vector<gp::PointF> shape;
         shape.push_back(project(vs[e.u].lat,vs[e.u].lon));
-        if(realMap) {
+        if(realMap&&useGeometry) {
             std::string key=roadKey(e);
             auto found=roads.find(key);
             if(found==roads.end()) {
@@ -415,7 +422,7 @@ class App {
         Downloader::Job job; std::vector<unsigned char> bytes;
         while(net.take(job,bytes)) {
             if(bytes.empty()) {
-                if(!job.road)status="Map tiles unavailable - check the Internet connection.";
+                if(!job.road && status.empty() && realMap)status="Map offline. Routing on illustrative graph.";
                 continue;
             }
             if(job.road) {
@@ -517,11 +524,11 @@ class App {
     }
 
     // ----------------------------------------------------------------- menus
-    int popup(const std::vector<std::string>& items,float x,float y,int checked=-1) {
+    int popup(const std::vector<std::string>& items,float x,float y,int checked=-1,int infoFrom=-1) {
         HMENU menu=CreatePopupMenu();
         for(int i=0;i<(int)items.size();++i) {
             if(items[i]=="-")AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-            else AppendMenuW(menu,MF_STRING|(i==checked?MF_CHECKED:0),(UINT_PTR)i+1,toWide(items[i]).c_str());
+            else AppendMenuW(menu,MF_STRING|(i==checked?MF_CHECKED:0)|(infoFrom>=0&&i>=infoFrom?MF_GRAYED:0),(UINT_PTR)i+1,toWide(items[i]).c_str());
         }
         POINT p={(LONG)(x*scale),(LONG)(y*scale)};
         ClientToScreen(hwnd,&p);
@@ -544,7 +551,8 @@ class App {
                      check(showLegend,"Show legend"),check(showTraffic,"Color roads by traffic"),
                      check(showCosts,"Show road costs"),"-",
                      check(delay==1500,"Auto speed: slow"),check(delay==800,"Auto speed: normal"),
-                     check(delay==350,"Auto speed: fast"),"-","Reload current preset"},
+                     check(delay==350,"Auto speed: fast"),"-","Reload current preset",
+                     check(useGeometry,"OSRM shapes (illustration only)")},
                     (float)W-300,66);
         if(k==0)importGraph();
         else if(k==1)save();
@@ -553,6 +561,44 @@ class App {
         else if(k==5)showCosts=!showCosts;
         else if(k>=7&&k<=9) { delay=k==7?1500:(k==8?800:350); SetTimer(hwnd,1,delay,nullptr); }
         else if(k==11)loadMap(mapId<0?0:mapId);
+        else if(k==12)useGeometry=!useGeometry;
+    }
+
+    void editRoad(int index,float x,float y) {
+        if(index<0 || index>=(int)es.size())return;
+        selectedRoad=index;
+        Edge& edge=es[index];
+        auto cost=roadCost(edge,routingMode());
+        std::vector<std::string> items;
+        for(int i=0;i<4;++i)
+            items.push_back(std::string(levelNames[i])+"  ("+number(simulationSpeeds[i])+" km/h)");
+        items.push_back(edge.closed?"Reopen at "+std::string(levelNames[edge.traffic]):"Close road");
+        items.push_back("-");
+        items.push_back("Delete road");
+        items.push_back("-");
+        items.push_back(roadName(edge)+"   "+number(edge.w,2)+" km   |   Weight "+costLabel(edge));
+        items.push_back("Normal "+number(cost.normalMinutes,2)+" min   |   Now "+
+                        (edge.closed?"Closed":number(cost.minutes,2)+" min"));
+        int k=popup(items,x,y,edge.closed?-1:edge.traffic,8);
+        if(k>=0 && k<=4) {
+            if(k==4)edge.closed=!edge.closed;
+            else { edge.traffic=k; edge.closed=false; }
+            showTraffic=true;
+            runDijkstra();
+        } else if(k==6) {
+            es.erase(es.begin()+index);
+            selectedRoad=-1;
+            makeCustom(); resetAlgo(); status="Road deleted.";
+        }
+    }
+
+    void chooseRoad(float x,float y) {
+        if(es.empty()) { status="Add roads first."; return; }
+        std::vector<std::string> items;
+        for(const auto& edge:es)
+            items.push_back(roadName(edge)+"   "+describeRoad(edge,routingMode()).label+"   "+costLabel(edge));
+        int index=popup(items,x,y,selectedRoad);
+        if(index>=0)editRoad(index,x,y);
     }
 
     // ------------------------------------------------------------ playback
@@ -570,6 +616,7 @@ class App {
     // ------------------------------------------------------------ editing
     void makeCustom() { mapId=-1; }
     void clearAll() {
+        selectedRoad=-1;
         vs.clear(); es.clear(); names.clear(); source=target=first=-1;
         makeCustom(); resetAlgo(); mode=AddV; realMap=true;
         status="Cleared. Click the map to add places.";
@@ -586,6 +633,7 @@ class App {
         status="Added place "+nodeName(id)+".";
     }
     void removePlace(int i) {
+        selectedRoad=-1;
         es.erase(std::remove_if(es.begin(),es.end(),[&](const Edge& e){return e.u==i||e.v==i;}),es.end());
         for(auto& e:es) { if(e.u>i)--e.u; if(e.v>i)--e.v; }
         vs.erase(vs.begin()+i);
@@ -597,6 +645,7 @@ class App {
     }
     void placeClicked(int i) {
         if(mode==AddE) {
+            if(es.size()>=2000) { status="Maximum 2000 roads."; return; }
             if(first<0) { first=i; status="Now choose the second place."; return; }
             if(first==i||edgeIndex(first,i)>=0) { status="Invalid or duplicate road."; first=-1; return; }
             pendingU=first; pendingV=i; first=-1; askingWeight=true;
@@ -681,6 +730,7 @@ class App {
         }
         try {
             GraphFile file=readGraph(f,extension==".csv");
+            selectedRoad=-1;
             askingWeight=false;
             tableScroll=0;
             if(!file.geographic) {
@@ -699,6 +749,7 @@ class App {
     void loadMap(int k) {
         MapPreset preset;
         if(!getMapPreset(k,preset))return;
+        selectedRoad=-1;
         graph=std::move(preset.graph);
         names=std::move(preset.names);
         centerLat=preset.centerLat; centerLon=preset.centerLon; zoom=preset.zoom;
