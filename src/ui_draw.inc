@@ -43,6 +43,9 @@
     }
 
     void drawPlanner() {
+        const auto saved = g->Save();
+        g->TranslateTransform(0.0f,140.0f);
+        auto hot = [this](float x,float y,float w,float h,std::function<void()> action) { this->hot(x,y+140,w,h,std::move(action)); };
         panel(14,97,322,430);
         pin(49,123,CYAN);
         text("ROUTE PLANNER",71,118,13,rgb(CYAN),true);
@@ -62,7 +65,7 @@
             text(valid(id)?placeName(id):"Choose a place",117,y+10,14,ink(),true,Left,158);
             text(!realMap?"Imported graph":(mapId==0?"Quận 1, TP. Hồ Chí Minh":"TP. Hồ Chí Minh"),
                  117,y+31,11,dim(),false,Left,158);
-            hot(76,y,206,53,[this,k,y]{ choosePlace(k==0,76,y+54); });
+            hot(76,y,206,53,[this,k,y]{ choosePlace(k==0,76,y+194); });
         }
         box(290,298,32,38,rgb(th().card),rgb(th().border),6);
         line(301,309,301,324,ink(),1.5f); line(298,312,301,308,ink(),1.5f); line(304,312,301,308,ink(),1.5f);
@@ -77,12 +80,12 @@
         };
         dropdown("METHOD",stopEarly?"Dijkstra (stop at target)":"Dijkstra Shortest Path",392);
         hot(104,392,217,32,[this]{
-            int k=popup({"Dijkstra Shortest Path","Dijkstra (stop at target)"},104,425,stopEarly?1:0);
+            int k=popup({"Dijkstra Shortest Path","Dijkstra (stop at target)"},104,565,stopEarly?1:0);
             if(k>=0) { stopEarly=k==1; runDijkstra(); }
         });
         dropdown("WEIGHT",useTime?"Travel time (min)":"Distance (km)",433);
         hot(104,433,217,32,[this]{
-            int k=popup({"Distance (km)","Travel time (min)"},104,466,useTime?1:0);
+            int k=popup({"Distance (km)","Travel time (min)"},104,606,useTime?1:0);
             if(k>=0) { useTime=k==1; runDijkstra(); }
         });
 
@@ -93,10 +96,14 @@
         gp::Pen white(rgb(0xFFFFFF),1.8f); g->DrawPolygon(&white,play,3);
         text("RUN ALGORITHM",136,488,14,rgb(0xFFFFFF),true);
         hot(29,478,292,38,[this]{ runDijkstra(); });
+        g->Restore(saved);
     }
 
     void drawSteps() {
-        float bottom=(float)H-27;
+        const auto saved = g->Save();
+        g->TranslateTransform(0.0f,140.0f);
+        auto hot = [this](float x,float y,float w,float h,std::function<void()> action) { this->hot(x,y+140,w,h,std::move(action)); };
+        float bottom=(float)H-167;
         panel(14,535,322,bottom-535);
         text("STEPS",29,547,13,rgb(CYAN),true,Left,147);
         const char* labels[3]={"Step",autoPlay?"Pause":"Auto","Reset"};
@@ -150,6 +157,7 @@
             text(unreachable?"Target is unreachable":"Ready to route",89,resultTop+17,14,rgb(GREEN),true);
             text(unreachable?"Add a road to connect it.":"Run the algorithm to see the result.",89,resultTop+43,11,ink());
         }
+        g->Restore(saved);
     }
 
     void drawToolbar() {
@@ -470,12 +478,30 @@
         }
     }
 
+    // Team information, using the existing theme and UTF-8 text renderer.
+    void drawTeam() {
+        const float y=97;
+        panel(14,y,322,132);
+        text(u8"NHÓM 1 | THÀNH VIÊN",29,y+10,14,rgb(CYAN),true);
+        text(u8"MSSV",29,y+33,12,dim(),true);
+        text(u8"Họ và tên",126,y+33,12,dim(),true);
+        line(29,y+51,321,y+51,rgb(th().border),1);
+        const char* ids[]={"23110014","22110056","24110901"};
+        const char* names[]={u8"Ngô Thành Đạt",u8"Lê Minh Ngọc",u8"Đào Duy Anh"};
+        for(int i=0;i<3;++i) {
+            float rowY=y+56+i*23.0f;
+            text(ids[i],29,rowY,13,ink(),true,Left,90);
+            text(names[i],126,rowY,14,ink(),false,Left,190);
+        }
+    }
+
     void draw() {
         hots.clear();
         gp::SolidBrush background(rgb(th().bg));
         g->FillRectangle(&background,0.0f,0.0f,(float)W,(float)H);
         drawMap();
         drawBanner();
+        drawTeam();
         drawPlanner();
         drawSteps();
         drawToolbar();

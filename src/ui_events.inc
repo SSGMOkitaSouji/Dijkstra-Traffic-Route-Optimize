@@ -78,8 +78,8 @@
         int direction=delta>0?1:-1;
         if(mapRect().Contains((gp::REAL)x,(gp::REAL)y))zoomBy(0.25*direction,x,y);
         else if(x>W-338&&y>231&&y<600) { tableScroll-=direction; refresh(); }
-        else if(x<336&&y>535) {
-            int rows=std::max(1,(int)((H-27-90-572)/40));
+        else if(x<336&&y>675&&y<H-27) {
+            int rows=std::max(1,(int)((H-167-90-572)/40));
             int maxStart=std::max(0,(int)visitStates().size()-rows);
             if(stepScroll<0)stepScroll=maxStart;
             stepScroll=std::max(0,std::min(maxStart,stepScroll-direction));
